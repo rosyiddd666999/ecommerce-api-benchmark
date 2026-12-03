@@ -18,8 +18,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  preflight:
+    name: Preflight
+    runs-on: ubuntu-latest
+    outputs:
+      has_js_ts: ${{ steps.check.outputs.has_js_ts }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$(git ls-files '*.js' '*.jsx' '*.ts' '*.tsx' '*.mjs' '*.cjs')" ]; then
+            echo "has_js_ts=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_js_ts=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No JS/TS source files present yet; CodeQL analysis skipped."
+          fi
+
   analyze:
     name: Analyze JavaScript/TypeScript
+    needs: preflight
+    if: needs.preflight.outputs.has_js_ts == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
