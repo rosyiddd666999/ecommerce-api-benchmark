@@ -1,160 +1,124 @@
-# 🛍️ E-Commerce API
+# Niche E-Commerce REST API
 
-A RESTful API built for a niche e-commerce platform. Developed using **Node.js**, **Express**, and **Sequelize ORM**, this API supports **authentication**, **product management**, **shopping cart**, and **payment integration**.
+A portfolio-grade e-commerce REST API rewrite, built with Bun, ElysiaJS,
+TypeScript, Drizzle, MySQL, Redis, MinIO, Stripe, and Docker. The project also
+contains a reproducible benchmark comparing ElysiaJS, FastAPI, and Axum.
 
----
+## Status
 
-## 🚀 Features
+The repository is in transition from M0 to M1. The legacy Express + Sequelize
+application has been archived under the tag `archive/express-v1` and removed from
+`main`.
 
-- 🔐 **Authentication & Authorization**
-  - Register, login, and logout with JWT
-  - Role-based access: Admin & Customer
-- 🧾 **Product Management**
-  - CRUD operations with image uploads (Cloudinary)
-  - Product categories & filtering
-- 🛒 **Shopping Cart**
-  - Add, update, remove products from the cart
-- 💳 **Checkout & Payments**
-  - Integration with Midtrans
-- 📦 **Order Management**
-  - Manage order statuses (Pending → Paid → Shipped → Delivered)
-- ⚡ **Performance Optimization**
-  - Redis caching support (upcoming)
-- ☁️ **Media Upload**
-  - Handled via Multer + Cloudinary
+The target API, worker, benchmark apps, and local Compose stack are created in
+M1 and later milestones. The engineering handbook, issue templates, and CI/CD
+scaffolding are ready first so every change has a contract and a review path.
 
----
+See [`docs/05-ROADMAP.md`](docs/05-ROADMAP.md) for the 18–24 week plan.
 
-## 🧰 Tech Stack
+## What will be built
 
-![Node.js](https://img.shields.io/badge/Node.js-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
-![Express.js](https://img.shields.io/badge/Express.js-000000?style=for-the-badge&logo=express&logoColor=white)
-![Sequelize](https://img.shields.io/badge/Sequelize-52B0E7?style=for-the-badge&logo=sequelize&logoColor=white)
-![MySQL](https://img.shields.io/badge/MySQL-005C84?style=for-the-badge&logo=mysql&logoColor=white)
-![JWT](https://img.shields.io/badge/JWT-000000?style=for-the-badge&logo=JSON%20web%20tokens&logoColor=white)
-![Cloudinary](https://img.shields.io/badge/Cloudinary-3448C5?style=for-the-badge&logo=cloudinary&logoColor=white)
+- Auth with JWT access/refresh tokens and customer/admin RBAC.
+- Catalog with categories, products, pagination, filtering, and MinIO uploads.
+- Cart, coupons, checkout, stock reservation, and idempotent orders.
+- Stripe Checkout plus a deterministic mock provider for tests.
+- Orders, reviews, Stripe webhooks, and an outbox worker.
+- Pino logs, Prometheus metrics, and a basic Grafana dashboard.
+- A two-track benchmark: fair framework comparison and production overhead.
 
-| Technology | Description |
-|-------------|-------------|
-| **Node.js** | JavaScript runtime environment |
-| **Express.js** | Web framework for Node.js |
-| **Sequelize ORM** | Database ORM for MySQL / Other you need |
-| **JWT** | Secure token-based authentication |
-| **Cloudinary** | Cloud storage for product images |
-| **Multer** | File upload middleware for Node.js |
-| **Midtrans / Stripe** | Payment gateway integration |
+## Engineering handbook
 
----
+| Document | Contents |
+|---|---|
+| [`docs/README.md`](docs/README.md) | Index and non-negotiable rules |
+| [`docs/01-WORKFLOW.md`](docs/01-WORKFLOW.md) | Branch, commit, PR, release, hotfix |
+| [`docs/02-ISSUES.md`](docs/02-ISSUES.md) | Milestones, labels, templates, DoR/DoD |
+| [`docs/03-LOCAL-DEV.md`](docs/03-LOCAL-DEV.md) | Local setup, services, env, testing |
+| [`docs/04-CI-CD.md`](docs/04-CI-CD.md) | GitHub Actions, deploy, rollback, secrets |
+| [`docs/05-ROADMAP.md`](docs/05-ROADMAP.md) | M0–M8 scope and exit gates |
+| [`docs/06-JUNIOR-PLAYBOOK.md`](docs/06-JUNIOR-PLAYBOOK.md) | Literal day-to-day execution loop |
+| [`docs/07-API-CONTRACT.md`](docs/07-API-CONTRACT.md) | Endpoints, envelopes, auth, errors |
+| [`docs/08-DATA-MODEL.md`](docs/08-DATA-MODEL.md) | Schema, indexes, migrations, seed |
+| [`docs/09-BENCHMARK.md`](docs/09-BENCHMARK.md) | Benchmark protocol and reporting |
+| [`docs/10-RUNBOOK.md`](docs/10-RUNBOOK.md) | VPS, deploy, backup, incidents |
+| [`docs/11-DECISIONS.md`](docs/11-DECISIONS.md) | Decision log and ADR index |
 
-## 📁 Project Structure
+## Target stack
 
+| Layer | Choice |
+|---|---|
+| Runtime | Bun 1.3 |
+| API | ElysiaJS + TypeScript |
+| Database | MySQL 8.4 + Drizzle ORM |
+| Cache/queue | Redis 7 + BullMQ |
+| Object storage | MinIO (S3-compatible) |
+| Payments | Stripe + mock provider |
+| Observability | Pino, Prometheus, Grafana |
+| Local infra | Docker Compose |
+| Production | Single VPS, Docker Compose, Caddy |
+| CI/CD | GitHub Actions, GHCR, SSH deploy |
+
+## Target layout
+
+```text
+apps/api-elysia/
+benchmarks/api-elysia-raw/
+benchmarks/api-fastapi/
+benchmarks/api-rust-axum/
+benchmarks/shared/
+benchmarks/k6/
+benchmarks/seed/
+infra/
+docs/
+scripts/
+docker-compose.yml
 ```
-project-root/
-├── src/
-├──├── config/          # Configuration files (DB, Cloudinary, etc.)
-├──├── controllers/     # Route logic and business operations
-├──├── middlewares/     # Middleware (auth, error handling, etc.)
-├──├── models/          # Sequelize models
-├──├── routes/          # API routes
-├──└──  utils/           # Reusable utility functions (dummy data, service, validation)
-├── uploads
-├── .env
-└── server.js
-```
 
----
+## Quick start
 
-## ⚙️ Installation & Setup
+These commands are the target contract and become available in M0/M1:
 
-### 1. Clone the Repository
 ```bash
-git clone https://github.com/rosyiddd666999/niche-ecommerce-api.git
-cd niche-ecommerce-api
+cp .env.example .env
+bun install
+docker compose up -d
+bun run db:migrate
+bun run db:seed
+bun run dev
 ```
 
-### 2. Install Dependencies
-```bash
-npm install
-```
+- API: `http://localhost:3000`
+- Health: `http://localhost:3000/health`
+- Readiness: `http://localhost:3000/ready`
+- OpenAPI UI: `http://localhost:3000/docs`
 
-### 3. Configure Environment Variables
-Create a `.env` file in the project root and fill in your environment variables:
+Read [`docs/03-LOCAL-DEV.md`](docs/03-LOCAL-DEV.md) before starting.
 
-```env
-APP_NAME=E-Commerce API
+## Benchmark
 
-PORT=5000
-APP_PORT=3000
-APP_URL=yout-domain.com
-NODE_ENV=devlopment or production
-ALLOWED_ORIGINS=https://yourdomain.com,https://www.yourdomain.com,https://admin.yourdomain.com
+The benchmark is not a marketing claim. It follows
+[`docs/09-BENCHMARK.md`](docs/09-BENCHMARK.md) and publishes raw artifacts under
+`benchmarks/results/`.
 
-BASE_URL=http://localhost:5000
-DB_HOST=your-db-host
-DB_USERNAME=your0db-username
-DB_PASSWORD=your-db-password
-DATABASE_NAME=your-db-name
-MULTIPLESTATEMENTS=true
+Track A compares ElysiaJS, FastAPI, and Axum with identical endpoints, dataset,
+pool size, worker count, and no production middleware. Track B compares Elysia
+raw against the real production Elysia app with auth, rate limiting,
+idempotency, transactions, cache, metrics, and logs.
 
-JWT_SECRET_KEY=your_secret_key
-JWT_EXPIRE_TIME=7h or d
-JWT_COOKIE_EXPIRES_IN=1h or d
+Results will be published after M7. Performance benchmarks never run on
+GitHub-hosted runners.
 
-EMAIL_HOST=smtp.gmail.com
-EMAIL_PORT=587
-EMAIL_USER=your-gmail
-EMAIL_PASSWORD=your-password-gmail-for-app(not password gmail)
-EMAIL_FROM=your-gmail
+## Contributing
 
-MIDTRANS_SERVER_KEY=your-midtrans-server-key
-MIDTRANS_CLIENT_KEY=your-midtrans-client-key
-MIDTRANS_IS_PRODUCTION=false if just testing
-MIDTRANS_NOTIFICATION_URL=https://your-domain/api/orders/notification
+Read [`CONTRIBUTING.md`](CONTRIBUTING.md) and
+[`docs/06-JUNIOR-PLAYBOOK.md`](docs/06-JUNIOR-PLAYBOOK.md). Every change starts
+with an issue and ends with a green `CI required` check.
 
-API_KEY_MOBILE_APP=your-mobile-api-key
-API_KEY_WEB_APP=your-web-api-key
-API_KEY_ADMIN_PANEL=your-admin-panel-api-key
+## Security
 
-CLOUDINARY_NAME=your_cloud_name
-CLOUDINARY_API_KEY=your_api_key
-CLOUDINARY_API_SECRET=your_api_secret
-```
+Do not open public issues for vulnerabilities. See [`SECURITY.md`](SECURITY.md).
 
-### 4. Run the Server
-```bash
-nodemon server.js
-```
+## Legacy code
 
-The API will be available at:
-```
-http://localhost:5000/api/v1
-```
-
----
-
-## 📡 Main API Endpoints
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/v1/auth/register` | Register a new user |
-| POST | `/api/v1/auth/login` | Login and get JWT token |
-| GET | `/api/v1/products` | Retrieve all products |
-| POST | `/api/v1/products` | Add a new product (Admin only) |
-| GET | `/api/v1/cart` | Get user cart |
-| POST | `/api/v1/orders/checkout` | Checkout and create order |
-| GET | `/api/v1/orders` | Get all orders for a user |
-
----
-
-## 🌟 Support
-
-If you find this project helpful, please give it a ⭐ on GitHub to show your support!
-
----
-
-## 📞 Contact
-
-For questions or support, feel free to reach out:
-- Email: rosidabdul66@gmail,com
-
-&copy; Abdul Rosyid
+The Express version is preserved in git history and will be tagged
+`archive/express-v1`. It is not the target architecture and is not deployed.

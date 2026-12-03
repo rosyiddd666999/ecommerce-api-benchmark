@@ -1,2 +1,61 @@
+# Environment and secrets
 .env
-node_modules
+.env.*
+!.env.example
+*.pem
+*.key
+*_rsa
+*_ed25519
+
+# Dependencies
+node_modules/
+**/node_modules/
+.bun/
+.pnp
+.pnp.*
+
+# Build output
+dist/
+build/
+coverage/
+*.tsbuildinfo
+apps/api-elysia/dist/
+benchmarks/api-rust-axum/target/
+
+# Python
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+.coverage.*
+
+# Logs and runtime
+logs/
+*.log
+*.pid
+uploads/
+backups/
+.last-good-image
+
+# Local tooling
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+tmp/
+.tmp/
+
+# Benchmark scratch files
+benchmarks/results/**/*.tmp
+benchmarks/results/**/*.partial
+
+# Docker and database
+docker-compose.override.yml
+*.sqlite
+*.sqlite3

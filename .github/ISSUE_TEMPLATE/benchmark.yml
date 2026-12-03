@@ -1,0 +1,116 @@
+name: Benchmark
+description: Benchmark implementation, run, comparison, or result publication.
+title: "bench: "
+labels: ["type/bench", "area/bench"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Every benchmark issue must follow `docs/09-BENCHMARK.md`. Results
+        without raw artifacts and configuration are not accepted.
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Benchmark work type
+      options:
+        - Implementation
+        - Run
+        - Analysis
+        - Result publication
+        - Fairness fix
+    validations:
+      required: true
+
+  - type: textarea
+    id: question
+    attributes:
+      label: Question or hypothesis
+      description: What are we trying to learn? State it as a measurable question.
+      placeholder: "How many read requests per second can each app sustain at p95 <= 200 ms?"
+    validations:
+      required: true
+
+  - type: textarea
+    id: protocol
+    attributes:
+      label: Protocol
+      description: Track A or Track B, apps, endpoint, dataset, rate, runs, and hardware.
+      value: |
+        - Track:
+        - Apps:
+        - Endpoint:
+        - Dataset:
+        - Rate:
+        - Runs:
+        - Hardware:
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: fairness
+    attributes:
+      label: Fairness checklist
+      options:
+        - label: Same worker count for all apps
+        - label: Same DB pool size for all apps
+        - label: Same dataset and indexes
+        - label: Same payload and response shape
+        - label: Same k6 script and rate
+        - label: Warmup completed
+        - label: Three measured runs completed
+        - label: Raw artifacts attached or committed
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      value: |
+        - [ ] Protocol documented before running
+        - [ ] Raw k6 summaries committed under `benchmarks/results/<timestamp>/`
+        - [ ] `meta.json` includes commit, versions, hardware, and commands
+        - [ ] Results reported as median plus min/max
+        - [ ] Limitations stated
+    validations:
+      required: true
+
+  - type: textarea
+    id: results
+    attributes:
+      label: Results
+      description: Fill after the run. Include RPS, p95, p99, error rate, CPU, memory, and image size.
+      placeholder: |
+        | App | RPS | p95 | p99 | Error % |
+        |---|---:|---:|---:|---:|
+        | ... | ... | ... | ... | ... |
+
+  - type: textarea
+    id: artifacts
+    attributes:
+      label: Artifacts
+      description: Links to files under `benchmarks/results/` or uploaded artifacts.
+      placeholder: "benchmarks/results/2026-01-31T120000Z/"
+
+  - type: dropdown
+    id: size
+    attributes:
+      label: Size
+      options:
+        - size/s - up to 2 hours
+        - size/m - up to 1 working day
+        - size/l - up to 2 working days
+    validations:
+      required: true
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options:
+        - priority/p0 - blocks the milestone
+        - priority/p1 - required for the milestone
+        - priority/p2 - nice to have
+    validations:
+      required: true

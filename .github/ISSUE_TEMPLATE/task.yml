@@ -1,0 +1,113 @@
+name: Engineering task
+description: Chore, refactor, infrastructure, CI, docs, or test work.
+title: "chore: "
+labels: ["type/chore"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this for work that is not directly user-visible: tooling, CI,
+        infrastructure, refactors, documentation, or test-only changes.
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Why is this work needed now? What happens if it is not done?
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: What is included? Be concrete.
+      placeholder: |
+        - Add a `db:seed:test` script
+        - Seed 3 categories, 20 products, 5 users
+        - Document the command in docs/03-LOCAL-DEV.md
+    validations:
+      required: true
+
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: Out of scope
+      description: What should not be changed in this task?
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Verifiable outcomes only.
+      value: |
+        - [ ] The requested change is implemented
+        - [ ] Relevant docs are updated
+        - [ ] CI passes
+        - [ ] No secrets or debug code added
+    validations:
+      required: true
+
+  - type: textarea
+    id: test_plan
+    attributes:
+      label: Verification plan
+      description: Exact commands or manual checks.
+      placeholder: |
+        - `bun run lint`
+        - `bun run typecheck`
+        - `bun run test:unit`
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - area/api
+        - area/auth
+        - area/catalog
+        - area/orders
+        - area/infra
+        - area/bench
+        - area/ci
+        - area/docs
+    validations:
+      required: true
+
+  - type: dropdown
+    id: size
+    attributes:
+      label: Size
+      options:
+        - size/s - up to 2 hours
+        - size/m - up to 1 working day
+        - size/l - up to 2 working days
+    validations:
+      required: true
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options:
+        - priority/p0 - blocks the milestone
+        - priority/p1 - required for the milestone
+        - priority/p2 - nice to have
+    validations:
+      required: true
+
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies and blockers
+      description: Link issues that must be merged first. If there are none, write "None".
+
+  - type: textarea
+    id: references
+    attributes:
+      label: References
+      description: Link docs, ADRs, or external references.

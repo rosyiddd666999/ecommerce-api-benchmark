@@ -1,0 +1,311 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preflight:
+    name: Preflight
+    runs-on: ubuntu-latest
+    outputs:
+      has_api: ${{ steps.check.outputs.has_api }}
+      has_docker: ${{ steps.check.outputs.has_docker }}
+      has_bench: ${{ steps.check.outputs.has_bench }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f apps/api-elysia/package.json ]; then
+            echo "has_api=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_api=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -f apps/api-elysia/Dockerfile ]; then
+            echo "has_docker=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_docker=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -d benchmarks/api-elysia-raw ] && \
+             [ -d benchmarks/api-fastapi ] && \
+             [ -d benchmarks/api-rust-axum ] && \
+             [ -d benchmarks/shared ]; then
+            echo "has_bench=true" >> "$GITHUB_OUTPUT"
+            has_bench_val=true
+          else
+            echo "has_bench=false" >> "$GITHUB_OUTPUT"
+            has_bench_val=false
+          fi
+          echo "has_api=$([ -f apps/api-elysia/package.json ] && echo true || echo false)"
+          echo "has_docker=$([ -f apps/api-elysia/Dockerfile ] && echo true || echo false)"
+          echo "has_bench=$has_bench_val"
+      - name: Explain skipped jobs
+        if: steps.check.outputs.has_api != 'true'
+        run: |
+          echo "::notice::apps/api-elysia is not present yet. API jobs will be skipped."
+      - name: Explain benchmark skip
+        if: steps.check.outputs.has_bench != 'true'
+        run: |
+          echo "::notice::Benchmark apps are not all present yet. Contract job will be skipped."
+
+  pr-title:
+    name: PR title
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: amannn/action-semantic-pull-request@v5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          types: |
+            feat
+            fix
+            docs
+            test
+            refactor
+            perf
+            chore
+            ci
+            bench
+            build
+            revert
+          requireScope: false
+          subjectPattern: ^(?![A-Z]).+$
+          subjectPatternError: |
+            The subject must not start with an uppercase letter.
+
+  lint-typecheck:
+    name: Lint and typecheck
+    needs: preflight
+    if: needs.preflight.outputs.has_api == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock', 'bun.lockb', '**/package.json') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
+      - run: bun run lint
+      - run: bun run typecheck
+
+  test-unit:
+    name: Unit tests
+    needs: preflight
+    if: needs.preflight.outputs.has_api == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock', 'bun.lockb', '**/package.json') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
+      - run: bun run test:unit
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-coverage
+          path: |
+            coverage/
+            apps/api-elysia/coverage/
+          if-no-files-found: warn
+          retention-days: 7
+
+  test-integration:
+    name: Integration tests
+    needs: preflight
+    if: needs.preflight.outputs.has_api == 'true'
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: app_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      NODE_ENV: test
+      DATABASE_URL: mysql://root:root@127.0.0.1:3306/app_test
+      REDIS_URL: redis://127.0.0.1:6379
+      S3_ENDPOINT: http://127.0.0.1:9000
+      S3_PUBLIC_ENDPOINT: http://127.0.0.1:9000
+      S3_PUBLIC_URL: http://127.0.0.1:9000/ecommerce-test
+      S3_REGION: us-east-1
+      S3_BUCKET: ecommerce-test
+      S3_ACCESS_KEY: minioadmin
+      S3_SECRET_KEY: minioadmin
+      S3_FORCE_PATH_STYLE: "true"
+      JWT_ACCESS_SECRET: ci-test-access-secret
+      JWT_REFRESH_SECRET: ci-test-refresh-secret
+      JWT_ACCESS_TTL: 15m
+      JWT_REFRESH_TTL: 7d
+      PAYMENT_PROVIDER: mock
+      STRIPE_SECRET_KEY: sk_test_ci
+      STRIPE_WEBHOOK_SECRET: whsec_test_ci
+      ADMIN_EMAIL: admin@example.com
+      ADMIN_PASSWORD: AdminPassword123!
+      SMTP_HOST: 127.0.0.1
+      SMTP_PORT: "1025"
+      EMAIL_FROM: no-reply@example.com
+      LOG_LEVEL: error
+      RATE_LIMIT_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock', 'bun.lockb', '**/package.json') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+      - name: Start MinIO
+        run: |
+          docker run -d --name minio \
+            -p 9000:9000 \
+            -e MINIO_ROOT_USER=minioadmin \
+            -e MINIO_ROOT_PASSWORD=minioadmin \
+            minio/minio:latest server /data
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs minio
+          exit 1
+      - name: Create MinIO bucket
+        run: |
+          docker run --rm --network host \
+            -e MC_HOST_local=http://minioadmin:minioadmin@127.0.0.1:9000 \
+            minio/mc:latest mb --ignore-existing local/ecommerce-test
+      - run: bun install --frozen-lockfile
+      - name: Migrate and seed test database
+        run: |
+          bun run db:migrate
+          bun run db:seed:test
+      - run: bun run test:integration
+
+  build:
+    name: Docker build
+    needs: preflight
+    if: needs.preflight.outputs.has_docker == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./apps/api-elysia/Dockerfile
+          push: false
+          load: true
+          tags: api-elysia:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Smoke test image
+        run: docker run --rm --entrypoint bun api-elysia:ci --version
+
+  bench-contract:
+    name: Benchmark contract
+    needs: preflight
+    if: needs.preflight.outputs.has_bench == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: benchmarks/api-rust-axum
+      - name: FastAPI checks
+        working-directory: benchmarks/api-fastapi
+        run: |
+          uv sync --frozen
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run pytest
+      - name: Axum checks
+        working-directory: benchmarks/api-rust-axum
+        run: |
+          cargo fmt --check
+          cargo clippy -- -D warnings
+          cargo test
+      - name: Shared contract tests
+        run: |
+          if [ -f benchmarks/shared/package.json ]; then
+            bun install --frozen-lockfile
+            bun test benchmarks/shared
+          else
+            echo "::notice::benchmarks/shared/package.json not present; shared contract tests skipped."
+          fi
+
+  ci-required:
+    name: CI required
+    if: always()
+    needs:
+      - preflight
+      - pr-title
+      - lint-typecheck
+      - test-unit
+      - test-integration
+      - build
+      - bench-contract
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check all jobs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS"
+          echo "$NEEDS" | jq -e '
+            to_entries
+            | all(.value.result == "success" or .value.result == "skipped")
+          '

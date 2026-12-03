@@ -1,0 +1,126 @@
+name: Bug report
+description: Something is broken or behaves differently from the contract.
+title: "fix: "
+labels: ["type/fix"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this template for any behavior that contradicts `docs/07-API-CONTRACT.md`,
+        `docs/08-DATA-MODEL.md`, or an accepted ADR. Include enough detail that
+        another person can reproduce the problem without asking you.
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What is broken, in one or two sentences?
+      placeholder: "GET /api/v1/products returns 500 when category_id is present."
+    validations:
+      required: true
+
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      options:
+        - SEV1 - production down, payment broken, data loss
+        - SEV2 - major feature broken
+        - SEV3 - minor bug with workaround
+        - SEV4 - cosmetic or low impact
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - area/api
+        - area/auth
+        - area/catalog
+        - area/orders
+        - area/infra
+        - area/bench
+        - area/ci
+        - area/docs
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Commit, branch, OS, Bun version, Docker version, and relevant env values. Never paste secrets.
+      placeholder: |
+        Commit: abc1234
+        Bun: 1.3.14
+        Docker: 29.8.2
+        Environment: local / CI / production
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Exact commands, requests, or clicks.
+      placeholder: |
+        1. Start services with `docker compose up -d`
+        2. Run `bun run db:seed`
+        3. Send `curl ...`
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should happen according to the contract?
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened instead? Include status codes and response bodies.
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and request ID
+      description: Paste redacted logs and the `X-Request-Id`. Never include tokens, passwords, or full addresses.
+      render: shell
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: What must be true when this is fixed?
+      value: |
+        - [ ] Regression test added and fails before the fix
+        - [ ] Contract and docs updated if behavior changes
+        - [ ] `bun run lint`, `bun run typecheck`, and relevant tests pass
+    validations:
+      required: true
+
+  - type: textarea
+    id: test_plan
+    attributes:
+      label: Test plan
+      description: Exact commands or manual steps that verify the fix.
+      placeholder: |
+        - `bun run test:unit`
+        - `bun run test:integration`
+        - `curl ...`
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Related issues, screenshots, ADRs, or suspected cause.

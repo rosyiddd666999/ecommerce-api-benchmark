@@ -1,0 +1,188 @@
+name: Benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: Benchmark scenario
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - read
+          - write
+      base_url:
+        description: Base URL of the already-running benchmark target
+        required: true
+        default: http://127.0.0.1:3000/api/v1
+        type: string
+      rate:
+        description: Requests per second
+        required: true
+        default: "300"
+        type: string
+      runs:
+        description: Number of measured runs
+        required: true
+        default: "3"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmark
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    name: Run k6 benchmark
+    runs-on: [self-hosted, linux, benchmark]
+    timeout-minutes: 120
+    environment:
+      name: benchmark
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate inputs
+        shell: bash
+        env:
+          SCENARIO: ${{ github.event.inputs.scenario }}
+          BASE_URL: ${{ github.event.inputs.base_url }}
+          RATE: ${{ github.event.inputs.rate }}
+          RUNS: ${{ github.event.inputs.runs }}
+        run: |
+          set -euo pipefail
+          case "$SCENARIO" in
+            all|read|write) ;;
+            *) echo "Invalid scenario: $SCENARIO"; exit 1 ;;
+          esac
+          case "$BASE_URL" in
+            http://*|https://*) ;;
+            *) echo "Invalid base_url: $BASE_URL"; exit 1 ;;
+          esac
+          if ! [[ "$RATE" =~ ^[1-9][0-9]*$ ]]; then
+            echo "rate must be a positive integer"
+            exit 1
+          fi
+          if ! [[ "$RUNS" =~ ^[1-9][0-9]*$ ]]; then
+            echo "runs must be a positive integer"
+            exit 1
+          fi
+      - name: Check scripts
+        id: check
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f benchmarks/k6/read.js ] && [ -f benchmarks/k6/write.js ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::benchmarks/k6 scripts are not present yet; benchmark skipped."
+          fi
+      - name: Write run metadata
+        if: steps.check.outputs.ready == 'true'
+        shell: bash
+        env:
+          SCENARIO: ${{ github.event.inputs.scenario }}
+          BASE_URL: ${{ github.event.inputs.base_url }}
+          RATE: ${{ github.event.inputs.rate }}
+          RUNS: ${{ github.event.inputs.runs }}
+        run: |
+          set -euo pipefail
+          RUN_ID="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          mkdir -p "benchmarks/results/$RUN_ID"
+          jq -n \
+            --arg run_id "$RUN_ID" \
+            --arg commit "$GITHUB_SHA" \
+            --arg ref "$GITHUB_REF" \
+            --arg scenario "$SCENARIO" \
+            --arg base_url "$BASE_URL" \
+            --argjson rate "$RATE" \
+            --argjson runs "$RUNS" \
+            --arg started_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg host "$(uname -a)" \
+            --arg docker "$(docker --version)" \
+            --arg k6_image "grafana/k6:0.54.0" \
+            '{
+              run_id: $run_id,
+              commit: $commit,
+              ref: $ref,
+              scenario: $scenario,
+              base_url: $base_url,
+              rate: $rate,
+              runs: $runs,
+              started_at: $started_at,
+              host: $host,
+              docker: $docker,
+              k6_image: $k6_image
+            }' > "benchmarks/results/$RUN_ID/meta.json"
+      - name: Run read benchmark
+        if: steps.check.outputs.ready == 'true' && contains(fromJSON('["all", "read"]'), github.event.inputs.scenario)
+        shell: bash
+        env:
+          BASE_URL: ${{ github.event.inputs.base_url }}
+          RATE: ${{ github.event.inputs.rate }}
+          RUNS: ${{ github.event.inputs.runs }}
+        run: |
+          set -euo pipefail
+          RUN_ID="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          for i in $(seq 1 "$RUNS"); do
+            echo "Read run $i/$RUNS"
+            docker run --rm --network host \
+              --user "$(id -u):$(id -g)" \
+              -v "$PWD/benchmarks:/benchmarks" \
+              -w /benchmarks \
+              grafana/k6:0.54.0 run \
+              --summary-export "results/$RUN_ID/read-$i.json" \
+              -e BASE_URL="$BASE_URL" \
+              -e RATE="$RATE" \
+              k6/read.js
+          done
+      - name: Run write benchmark
+        if: steps.check.outputs.ready == 'true' && contains(fromJSON('["all", "write"]'), github.event.inputs.scenario)
+        shell: bash
+        env:
+          BASE_URL: ${{ github.event.inputs.base_url }}
+          RATE: ${{ github.event.inputs.rate }}
+          RUNS: ${{ github.event.inputs.runs }}
+        run: |
+          set -euo pipefail
+          RUN_ID="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          for i in $(seq 1 "$RUNS"); do
+            echo "Write run $i/$RUNS"
+            docker run --rm --network host \
+              --user "$(id -u):$(id -g)" \
+              -v "$PWD/benchmarks:/benchmarks" \
+              -w /benchmarks \
+              grafana/k6:0.54.0 run \
+              --summary-export "results/$RUN_ID/write-$i.json" \
+              -e BASE_URL="$BASE_URL" \
+              -e RATE="$RATE" \
+              k6/write.js
+          done
+      - name: Upload results
+        if: always() && steps.check.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-${{ github.run_id }}-${{ github.run_attempt }}
+          path: benchmarks/results/
+          retention-days: 90
+          if-no-files-found: warn
+      - name: Summary
+        if: always()
+        shell: bash
+        env:
+          SCENARIO: ${{ github.event.inputs.scenario }}
+          BASE_URL: ${{ github.event.inputs.base_url }}
+          RATE: ${{ github.event.inputs.rate }}
+        run: |
+          {
+            echo "### Benchmark"
+            echo ""
+            echo "- Scenario: \`$SCENARIO\`"
+            echo "- Base URL: \`$BASE_URL\`"
+            echo "- Rate: \`$RATE\` req/s"
+            echo "- Runner: self-hosted benchmark"
+            echo "- Artifact: \`benchmark-${{ github.run_id }}-${{ github.run_attempt }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

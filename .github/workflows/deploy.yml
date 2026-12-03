@@ -1,0 +1,216 @@
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    name: Deploy guard
+    runs-on: ubuntu-latest
+    outputs:
+      should_deploy: ${{ steps.check.outputs.should_deploy }}
+      sha: ${{ steps.check.outputs.sha }}
+      short_sha: ${{ steps.check.outputs.short_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - id: check
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          CI_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          CI_SHA: ${{ github.event.workflow_run.head_sha }}
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          SHA=""
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            if [ "$CI_CONCLUSION" != "success" ]; then
+              echo "::notice::CI conclusion is '$CI_CONCLUSION'; deploy skipped."
+              { echo "should_deploy=false"; } >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            SHA="$CI_SHA"
+          else
+            if [ "$REF" != "refs/heads/main" ]; then
+              echo "::notice::Manual deploy is only allowed from main."
+              { echo "should_deploy=false"; } >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            SHA="$GITHUB_SHA"
+          fi
+
+          if [ ! -f apps/api-elysia/Dockerfile ] || \
+             [ ! -f infra/docker-compose.prod.yml ] || \
+             [ ! -f infra/Caddyfile ] || \
+             [ ! -f infra/scripts/deploy.sh ] || \
+             [ ! -f infra/scripts/backup.sh ] || \
+             [ ! -f infra/prometheus/prometheus.yml ] || \
+             [ ! -f infra/grafana/provisioning/datasources/prometheus.yml ]; then
+            echo "::notice::Deploy files are incomplete; deploy skipped. Finish M1/M8 first."
+            { echo "should_deploy=false"; } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          REMOTE_HEAD="$(git ls-remote origin refs/heads/main | awk '{print $1}')"
+          if [ -z "$REMOTE_HEAD" ] || [ "$SHA" != "$REMOTE_HEAD" ]; then
+            echo "::notice::Commit $SHA is not the current main HEAD ($REMOTE_HEAD); deploy skipped."
+            { echo "should_deploy=false"; } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          SHORT_SHA="${SHA:0:7}"
+          {
+            echo "should_deploy=true"
+            echo "sha=$SHA"
+            echo "short_sha=$SHORT_SHA"
+          } >> "$GITHUB_OUTPUT"
+          echo "Deploying $SHA as sha-$SHORT_SHA"
+
+  build:
+    name: Build and push image
+    needs: guard
+    if: needs.guard.outputs.should_deploy == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.image.outputs.name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.guard.outputs.sha }}
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Compute image name
+        id: image
+        shell: bash
+        run: |
+          set -euo pipefail
+          IMAGE_NAME="$(echo "ghcr.io/$GITHUB_REPOSITORY/api-elysia" | tr '[:upper:]' '[:lower:]')"
+          echo "name=$IMAGE_NAME" >> "$GITHUB_OUTPUT"
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.image.outputs.name }}
+          tags: |
+            type=raw,value=sha-${{ needs.guard.outputs.short_sha }}
+            type=raw,value=latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ needs.guard.outputs.sha }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./apps/api-elysia/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: true
+          sbom: true
+
+  deploy:
+    name: Deploy to production
+    needs:
+      - guard
+      - build
+    if: needs.guard.outputs.should_deploy == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://${{ vars.DOMAIN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.guard.outputs.sha }}
+      - name: Set up SSH agent
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.VPS_SSH_KEY }}
+      - name: Prepare known_hosts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.VPS_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+      - name: Copy infra files
+        shell: bash
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          set -euo pipefail
+          ssh "$VPS_USER@$VPS_HOST" \
+            "mkdir -p /opt/niche-ecommerce/infra/scripts /opt/niche-ecommerce/infra/prometheus /opt/niche-ecommerce/infra/grafana/provisioning/datasources"
+          scp infra/docker-compose.prod.yml "$VPS_USER@$VPS_HOST:/opt/niche-ecommerce/infra/docker-compose.prod.yml"
+          scp infra/Caddyfile "$VPS_USER@$VPS_HOST:/opt/niche-ecommerce/infra/Caddyfile"
+          scp infra/scripts/deploy.sh "$VPS_USER@$VPS_HOST:/opt/niche-ecommerce/infra/scripts/deploy.sh"
+          scp infra/scripts/backup.sh "$VPS_USER@$VPS_HOST:/opt/niche-ecommerce/infra/scripts/backup.sh"
+          scp infra/prometheus/prometheus.yml "$VPS_USER@$VPS_HOST:/opt/niche-ecommerce/infra/prometheus/prometheus.yml"
+          scp infra/grafana/provisioning/datasources/prometheus.yml \
+            "$VPS_USER@$VPS_HOST:/opt/niche-ecommerce/infra/grafana/provisioning/datasources/prometheus.yml"
+          ssh "$VPS_USER@$VPS_HOST" "chmod +x /opt/niche-ecommerce/infra/scripts/deploy.sh /opt/niche-ecommerce/infra/scripts/backup.sh"
+      - name: Deploy
+        shell: bash
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          DOMAIN: ${{ vars.DOMAIN }}
+          IMAGE_TAG: sha-${{ needs.guard.outputs.short_sha }}
+          API_IMAGE_BASE: ${{ needs.build.outputs.image }}
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2029
+          ssh "$VPS_USER@$VPS_HOST" \
+            "cd /opt/niche-ecommerce && DOMAIN='$DOMAIN' API_IMAGE_BASE='$API_IMAGE_BASE' ./infra/scripts/deploy.sh '$IMAGE_TAG'"
+      - name: Verify public readiness
+        shell: bash
+        env:
+          DOMAIN: ${{ vars.DOMAIN }}
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 30); do
+            if curl -fsS "https://$DOMAIN/ready" >/dev/null; then
+              echo "Production is ready."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Production readiness check failed."
+          exit 1
+      - name: Summary
+        if: always()
+        shell: bash
+        env:
+          IMAGE_TAG: sha-${{ needs.guard.outputs.short_sha }}
+        run: |
+          {
+            echo "### Deploy summary"
+            echo ""
+            echo "- Image: \`$IMAGE_TAG\`"
+            echo "- Commit: \`${{ needs.guard.outputs.sha }}\`"
+            echo "- Status: \`${{ job.status }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

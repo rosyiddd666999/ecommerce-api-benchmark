@@ -1,0 +1,128 @@
+name: Feature request
+description: A new user-visible capability or a meaningful API addition.
+title: "feat: "
+labels: ["type/feat"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A feature issue must be small enough to finish in at most two working
+        days. If it is larger, split it into multiple issues and link them.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What user or business problem does this solve?
+      placeholder: "Customers cannot filter products by price."
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior and the API contract. Do not prescribe implementation unless it is already decided by an ADR.
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: What is included?
+      value: |
+        - [ ] Endpoint/handler
+        - [ ] Validation
+        - [ ] Tests
+        - [ ] OpenAPI
+        - [ ] Docs
+    validations:
+      required: true
+
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: Out of scope
+      description: What must not be included in this issue?
+      value: |
+        - [ ] ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Each item must be testable. Use the contract document as the source of truth.
+      placeholder: |
+        - [ ] GET /api/v1/products?min_price=100000 returns 200
+        - [ ] Invalid min_price returns 400 VALIDATION_ERROR
+        - [ ] Integration test covers the query
+        - [ ] OpenAPI schema updated
+    validations:
+      required: true
+
+  - type: textarea
+    id: test_plan
+    attributes:
+      label: Test plan
+      description: Exact commands or manual steps.
+      placeholder: |
+        - `bun run test:unit`
+        - `bun run test:integration`
+        - `curl ...`
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - area/api
+        - area/auth
+        - area/catalog
+        - area/orders
+        - area/infra
+        - area/bench
+        - area/ci
+        - area/docs
+    validations:
+      required: true
+
+  - type: dropdown
+    id: size
+    attributes:
+      label: Size
+      options:
+        - size/s - up to 2 hours
+        - size/m - up to 1 working day
+        - size/l - up to 2 working days
+    validations:
+      required: true
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options:
+        - priority/p0 - blocks the milestone
+        - priority/p1 - required for the milestone
+        - priority/p2 - nice to have
+    validations:
+      required: true
+
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies and blockers
+      description: Link issues that must be merged first. If there are none, write "None".
+      placeholder: "Depends on #12, #15"
+
+  - type: textarea
+    id: references
+    attributes:
+      label: References
+      description: Link PRD sections, docs, ADRs, or prior art.
+      placeholder: "docs/07-API-CONTRACT.md section 10"
