@@ -54,6 +54,9 @@ architectural decisions, in an ADR.
 | Success envelope | `{ data, meta? }` | `07-API-CONTRACT.md` |
 | Error envelope | `{ error: { code, message, request_id, details? } }` | `07-API-CONTRACT.md` |
 | Money type | Integer IDR | `07`, `08` |
+| Password hashing | Argon2id, 19 MiB, timeCost 2 | `08` |
+| Shipping fee | Flat `SHIPPING_FLAT_IDR` | `07` |
+| Object uploads | Public `S3_DOMAIN`, signed with `S3_PUBLIC_ENDPOINT` | `10`, ADR-0007 |
 | Pagination | Page/limit, max 100 | `07` |
 | Cart checkout | Cart or direct items | `07` |
 | Idempotency | `Idempotency-Key` on `POST /orders` | `07` |

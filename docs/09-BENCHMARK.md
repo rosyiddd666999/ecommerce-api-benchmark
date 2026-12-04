@@ -153,7 +153,7 @@ Used to measure framework overhead without database work. Reported separately.
 
 ```http
 POST /orders
-Authorization: Bearer <benchmark-token>
+X-Benchmark-User: 1
 Idempotency-Key: <unique uuid>
 Content-Type: application/json
 
@@ -172,6 +172,7 @@ Content-Type: application/json
 }
 ```
 
+- Track A uses `X-Benchmark-User`; Track B uses a real access token.
 - `product_id` is deterministically distributed across 1–100.
 - Each request has a unique idempotency key.
 - No coupon.
@@ -249,7 +250,9 @@ Fixed-load run:
 - Three runs per app.
 - Two-minute cooldown between runs.
 - Randomize app order.
-- Reset DB/Redis before each write run.
+- Reset DB and Redis before each write warmup and each write run with
+  `benchmarks/seed/reset.sh`. The script must be executable and must restore
+  stock, clear benchmark orders, and flush the product cache.
 
 ### Saturation run
 
@@ -264,6 +267,7 @@ import { check } from 'k6';
 
 const BASE = __ENV.BASE_URL;
 const RATE = Number(__ENV.RATE || 300);
+const DURATION = __ENV.DURATION || '120s';
 
 export const options = {
   scenarios: {
@@ -271,7 +275,7 @@ export const options = {
       executor: 'constant-arrival-rate',
       rate: RATE,
       timeUnit: '1s',
-      duration: '120s',
+      duration: DURATION,
       preAllocatedVUs: 100,
       maxVUs: 1000,
     },
@@ -300,6 +304,7 @@ import { uuidv4 } from 'https://jslib.k6.io/k6-utils/1.4.0/index.js';
 
 const BASE = __ENV.BASE_URL;
 const RATE = Number(__ENV.RATE || 100);
+const DURATION = __ENV.DURATION || '120s';
 
 export const options = {
   scenarios: {
@@ -307,7 +312,7 @@ export const options = {
       executor: 'constant-arrival-rate',
       rate: RATE,
       timeUnit: '1s',
-      duration: '120s',
+      duration: DURATION,
       preAllocatedVUs: 100,
       maxVUs: 1000,
     },
@@ -336,6 +341,7 @@ export default function () {
     headers: {
       'Content-Type': 'application/json',
       'Idempotency-Key': uuidv4(),
+      'X-Benchmark-User': '1',
     },
   });
 

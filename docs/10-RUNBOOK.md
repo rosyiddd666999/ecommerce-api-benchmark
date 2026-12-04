@@ -310,6 +310,9 @@ Add a host cron job as `deploy`:
 15 2 * * * /opt/niche-ecommerce/infra/scripts/backup.sh >> /opt/niche-ecommerce/backups/backup.log 2>&1
 ```
 
+`BACKUP_REMOTE` and `BACKUP_RETENTION_DAYS` are shell environment variables; they
+are not read from `.env.production`. Set them in the cron line if needed.
+
 `backup.sh` must:
 
 - Run `mysqldump --single-transaction --quick --routines --triggers`.
