@@ -101,7 +101,8 @@ Rules:
 - Refresh token: opaque or JWT, 7 days, rotated on every refresh.
 - Refresh token hash is stored in `refresh_tokens`; raw tokens are never stored.
 - The refresh token is set as an `HttpOnly`, `Secure` (production),
-  `SameSite=Lax` cookie named `refresh_token`.
+  `SameSite=Lax`, `Path=/api/v1/auth` cookie named `refresh_token`, with a
+  7-day `Max-Age`.
 - The login/refresh response also returns the refresh token in the body for
   mobile clients. Web clients should rely on the cookie.
 - Logout revokes the current refresh token; logout-all revokes all user tokens
@@ -180,7 +181,8 @@ Rules:
 
 - `name`: 2–150 characters.
 - `email`: valid, unique, lowercased.
-- `password`: minimum 12 characters, at least one letter and one number.
+- `password`: minimum 12 characters, at least one letter and one number; hash
+  with Argon2id, never store plaintext.
 - `phone`: optional, 8–32 characters.
 - Role is always `customer`; never accept `role` from the client.
 
@@ -291,6 +293,24 @@ Rules:
   database or a future admin endpoint.
 - Deactivating a user does not remove order history.
 
+Address object stored in `addresses`:
+
+```json
+{
+  "recipient": "Budi Santoso",
+  "phone": "081234567890",
+  "street": "Jl. Contoh No. 1",
+  "city": "Bandung",
+  "postal_code": "40123",
+  "country": "ID",
+  "is_default": true
+}
+```
+
+Maximum 10 addresses. If the array is non-empty, exactly one address must have
+`is_default = true`. Checkout uses the default address when `shipping_address` is
+omitted.
+
 ## 9. Category endpoints
 
 | Method | Path | Auth | Description |
@@ -354,6 +374,9 @@ Product shape:
   "updated_at": "2026-01-31T12:00:00.000Z"
 }
 ```
+
+`images` is an array of public URLs; the database stores only object keys.
+`image_cover_url` is null when no cover exists.
 
 Create/update rules:
 
@@ -645,11 +668,15 @@ pending -> paid -> processing -> shipped -> delivered
 pending -> cancelled
 pending -> expired
 paid -> refunded
+processing -> refunded
+shipped -> refunded
+delivered -> refunded
 ```
 
 Only admins can move `paid -> processing -> shipped -> delivered`. Customers may
-cancel `pending` orders. A cron job expires `pending` orders older than 24 hours
-and restores stock.
+cancel `pending` orders. Refunds are recorded from Stripe webhooks and may occur
+from `paid`, `processing`, `shipped`, or `delivered`. A cron job expires
+`pending` orders older than 24 hours and restores stock.
 
 ### Stripe webhook
 
@@ -668,8 +695,10 @@ Supported events:
 
 - `checkout.session.completed` (mark paid only when `payment_status = paid`)
 - `payment_intent.succeeded`
-- `payment_intent.payment_failed`
-- `charge.refunded`
+- `payment_intent.payment_failed` (set `payment_status = failed`; keep the order
+  `pending` until cancellation or expiry)
+- `charge.refunded` (set `status = refunded` and `payment_status = refunded`; do
+  not restock automatically)
 
 ## 14. Review endpoints
 

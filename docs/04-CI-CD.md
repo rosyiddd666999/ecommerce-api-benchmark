@@ -127,6 +127,10 @@ Runs with `if: always()`. It fails if any job result is `failure` or
 These are safe test values, not secrets:
 
 ```text
+APP_URL=http://127.0.0.1:3000
+API_URL=http://127.0.0.1:3000
+ALLOWED_ORIGINS=http://localhost:3001
+COOKIE_SECURE=false
 DATABASE_URL=mysql://root:root@127.0.0.1:3306/app_test
 REDIS_URL=redis://127.0.0.1:6379
 S3_ENDPOINT=http://127.0.0.1:9000

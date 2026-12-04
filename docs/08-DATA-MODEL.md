@@ -198,10 +198,10 @@ erDiagram
 | `name` | VARCHAR(150) | no | | |
 | `email` | VARCHAR(200) | no | | unique, lowercased |
 | `phone` | VARCHAR(32) | yes | null | |
-| `password_hash` | VARCHAR(255) | no | | Argon2id or bcrypt |
+| `password_hash` | VARCHAR(255) | no | | Argon2id, PHC string |
 | `role` | ENUM('customer','admin') | no | 'customer' | |
 | `active` | TINYINT(1) | no | 1 | |
-| `addresses` | JSON | yes | null | array of address objects |
+| `addresses` | JSON | yes | null | array of address objects; max 10, one default |
 | `password_changed_at` | DATETIME(3) | yes | null | |
 | `created_at` | DATETIME(3) | no | now | |
 | `updated_at` | DATETIME(3) | no | now | |
@@ -213,6 +213,9 @@ Indexes:
 
 Rules:
 
+- Hash passwords with Argon2id via `Bun.password.hash` using
+  `memoryCost = 19456`, `timeCost = 2`, and `algorithm = "argon2id"`.
+- Verify with `Bun.password.verify`; never compare hashes manually.
 - Never expose `password_hash`.
 - Login errors are generic; do not reveal whether the email exists.
 - Deactivating a user does not delete orders.
@@ -512,7 +515,8 @@ Rules:
 - Written in the same transaction as the business change.
 - Worker polls with `FOR UPDATE SKIP LOCKED`, marks `processing`, then `sent` or
   `failed`.
-- Retry with exponential backoff; move to DLQ after 5 attempts.
+- Retry with exponential backoff; set `status = failed` after 5 attempts. The
+  failed rows are the dead-letter queue in v1; no separate table.
 - Cron prunes `sent` rows older than 7 days.
 
 ## 4. Index rationale
@@ -558,8 +562,8 @@ Rules:
 - Fixed random seed (`faker.seed(42)` or equivalent).
 - Fixed IDs for categories 1–50 and products 1–100.
 - Product 1–100 stock = 1,000,000 for benchmark writes.
-- Hash passwords once and reuse the hash for all seed users, or use a low-cost
-  hash. Never hash 1,000 passwords with bcrypt cost 12.
+- Generate one Argon2id hash for the seed password and reuse it for all seed
+  users. Never hash 1,000 passwords one by one during seed.
 - Seed is idempotent: use upserts or truncate-and-insert in a dedicated script.
 - Seed must finish in under 5 minutes.
 

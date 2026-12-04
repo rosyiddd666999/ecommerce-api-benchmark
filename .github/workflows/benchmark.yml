@@ -72,15 +72,23 @@ jobs:
       - name: Check scripts
         id: check
         shell: bash
+        env:
+          SCENARIO: ${{ github.event.inputs.scenario }}
         run: |
           set -euo pipefail
-          if [ -f benchmarks/k6/read.js ] && [ -f benchmarks/k6/write.js ]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          else
+          if [ ! -f benchmarks/k6/read.js ] || [ ! -f benchmarks/k6/write.js ]; then
             echo "ready=false" >> "$GITHUB_OUTPUT"
             echo "::notice::benchmarks/k6 scripts are not present yet; benchmark skipped."
+            exit 0
           fi
+          if [ "$SCENARIO" != "read" ] && [ ! -x benchmarks/seed/reset.sh ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::benchmarks/seed/reset.sh is required for write runs; benchmark skipped."
+            exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
       - name: Write run metadata
+        id: meta
         if: steps.check.outputs.ready == 'true'
         shell: bash
         env:
@@ -117,6 +125,7 @@ jobs:
               docker: $docker,
               k6_image: $k6_image
             }' > "benchmarks/results/$RUN_ID/meta.json"
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
       - name: Run read benchmark
         if: steps.check.outputs.ready == 'true' && contains(fromJSON('["all", "read"]'), github.event.inputs.scenario)
         shell: bash
@@ -127,6 +136,18 @@ jobs:
         run: |
           set -euo pipefail
           RUN_ID="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          WARMUP_RATE=$((RATE / 2))
+          if [ "$WARMUP_RATE" -lt 1 ]; then WARMUP_RATE=1; fi
+          echo "Read warmup at $WARMUP_RATE req/s"
+          docker run --rm --network host \
+            --user "$(id -u):$(id -g)" \
+            -v "$PWD/benchmarks:/benchmarks" \
+            -w /benchmarks \
+            grafana/k6:0.54.0 run \
+            -e BASE_URL="$BASE_URL" \
+            -e RATE="$WARMUP_RATE" \
+            -e DURATION=30s \
+            k6/read.js
           for i in $(seq 1 "$RUNS"); do
             echo "Read run $i/$RUNS"
             docker run --rm --network host \
@@ -137,7 +158,9 @@ jobs:
               --summary-export "results/$RUN_ID/read-$i.json" \
               -e BASE_URL="$BASE_URL" \
               -e RATE="$RATE" \
+              -e DURATION=120s \
               k6/read.js
+            if [ "$i" -lt "$RUNS" ]; then sleep 120; fi
           done
       - name: Run write benchmark
         if: steps.check.outputs.ready == 'true' && contains(fromJSON('["all", "write"]'), github.event.inputs.scenario)
@@ -148,8 +171,28 @@ jobs:
           RUNS: ${{ github.event.inputs.runs }}
         run: |
           set -euo pipefail
+          if [ "$RATE" -gt 200 ]; then
+            echo "::notice::Capping write rate at 200 req/s."
+            RATE=200
+          fi
           RUN_ID="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "Resetting benchmark state before warmup"
+          ./benchmarks/seed/reset.sh
+          WARMUP_RATE=$((RATE / 2))
+          if [ "$WARMUP_RATE" -lt 1 ]; then WARMUP_RATE=1; fi
+          echo "Write warmup at $WARMUP_RATE req/s"
+          docker run --rm --network host \
+            --user "$(id -u):$(id -g)" \
+            -v "$PWD/benchmarks:/benchmarks" \
+            -w /benchmarks \
+            grafana/k6:0.54.0 run \
+            -e BASE_URL="$BASE_URL" \
+            -e RATE="$WARMUP_RATE" \
+            -e DURATION=30s \
+            k6/write.js
           for i in $(seq 1 "$RUNS"); do
+            echo "Resetting benchmark state before write run $i/$RUNS"
+            ./benchmarks/seed/reset.sh
             echo "Write run $i/$RUNS"
             docker run --rm --network host \
               --user "$(id -u):$(id -g)" \
@@ -159,14 +202,16 @@ jobs:
               --summary-export "results/$RUN_ID/write-$i.json" \
               -e BASE_URL="$BASE_URL" \
               -e RATE="$RATE" \
+              -e DURATION=120s \
               k6/write.js
+            if [ "$i" -lt "$RUNS" ]; then sleep 120; fi
           done
       - name: Upload results
         if: always() && steps.check.outputs.ready == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: benchmark-${{ github.run_id }}-${{ github.run_attempt }}
-          path: benchmarks/results/
+          path: benchmarks/results/${{ steps.meta.outputs.run_id }}
           retention-days: 90
           if-no-files-found: warn
       - name: Summary
