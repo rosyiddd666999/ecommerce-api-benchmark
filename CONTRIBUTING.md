@@ -42,7 +42,7 @@ Include the issue number when possible.
 ```bash
 cp .env.example .env
 bun install
-docker compose up -d
+docker compose --profile core up -d
 bun run db:migrate
 bun run db:seed
 bun run dev

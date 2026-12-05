@@ -246,6 +246,10 @@ The full target list is defined in `.env.example`. The important groups are:
 | Variable | Local default | Notes |
 |---|---|---|
 | `RATE_LIMIT_ENABLED` | `true` | Disable only for focused local debugging |
+| `RATE_LIMIT_AUTH_MAX` | `10` | Requests/min/IP on `/auth/*` |
+| `RATE_LIMIT_ORDERS_MAX` | `30` | Requests/min/user on `POST /orders` |
+| `RATE_LIMIT_PRODUCTS_MAX` | `120` | Requests/min/IP on `GET /products*` |
+| `RATE_LIMIT_API_MAX` | `300` | Requests/min/user on other authenticated routes |
 | `BENCHMARK_MODE` | `false` | Never enable in production |
 | `ADMIN_EMAIL` | `admin@example.com` | Development seed admin |
 | `ADMIN_PASSWORD` | `AdminPassword123!` | Local only; never reuse in production |

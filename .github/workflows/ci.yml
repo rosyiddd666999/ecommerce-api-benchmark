@@ -282,6 +282,14 @@ jobs:
           cargo fmt --check
           cargo clippy -- -D warnings
           cargo test
+      - name: Elysia raw checks
+        run: |
+          if [ -f benchmarks/api-elysia-raw/package.json ]; then
+            bun install --frozen-lockfile
+            bun run --cwd benchmarks/api-elysia-raw typecheck
+          else
+            echo "::notice::benchmarks/api-elysia-raw/package.json not present; raw Elysia checks skipped."
+          fi
       - name: Shared contract tests
         run: |
           if [ -f benchmarks/shared/package.json ]; then

@@ -75,7 +75,7 @@ health_ok() {
 
   if [ -n "$DOMAIN" ]; then
     for _ in $(seq 1 60); do
-      if curl -fsS "https://$DOMAIN/ready" >/dev/null 2>&1; then
+      if curl -fsS --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/ready" >/dev/null 2>&1; then
         return 0
       fi
       sleep 5
@@ -122,7 +122,7 @@ if [ -n "$PREVIOUS_TAG" ] && [ "$PREVIOUS_TAG" != "$IMAGE_TAG" ]; then
   export API_IMAGE="${API_IMAGE_BASE}:${PREVIOUS_TAG}"
   "${COMPOSE[@]}" pull api worker || true
   "${COMPOSE[@]}" up -d --wait api worker
-  "${COMPOSE[@]}" up -d caddy
+  "${COMPOSE[@]}" up -d caddy prometheus grafana
 
   if health_ok; then
     echo "Rollback healthy: $PREVIOUS_TAG" >&2

@@ -67,10 +67,11 @@ erDiagram
     refresh_tokens {
         bigint id PK
         bigint user_id FK
+        char session_id
         varchar token_hash UK
         datetime expires_at
         datetime revoked_at
-        varchar replaced_by
+        bigint replaced_by_id FK
     }
 
     categories {
@@ -144,9 +145,15 @@ erDiagram
         bigint shipping_price
         bigint total
         json shipping_address
+        bigint coupon_id FK
         varchar idempotency_key
+        char idempotency_payload_hash
         varchar stripe_session_id
         varchar stripe_payment_intent_id
+        datetime paid_at
+        datetime cancelled_at
+        datetime expired_at
+        datetime delivered_at
     }
 
     order_items {
@@ -226,6 +233,7 @@ Rules:
 |---|---|---:|---|---|
 | `id` | BIGINT UNSIGNED | no | auto | PK |
 | `user_id` | BIGINT UNSIGNED | no | | FK users.id, cascade delete |
+| `session_id` | CHAR(36) | no | | UUID matching access JWT `sid` claim |
 | `token_hash` | CHAR(64) | no | | SHA-256 of raw token |
 | `expires_at` | DATETIME(3) | no | | |
 | `revoked_at` | DATETIME(3) | yes | null | |
@@ -238,11 +246,14 @@ Indexes:
 
 - `uq_refresh_tokens_token_hash (token_hash)`
 - `idx_refresh_tokens_user_active (user_id, revoked_at, expires_at)`
+- `idx_refresh_tokens_user_session (user_id, session_id, revoked_at)`
 
 Rules:
 
 - Raw refresh tokens are never stored.
-- Rotation revokes the old row and sets `replaced_by_id`.
+- Rotation revokes the old row, sets `replaced_by_id`, and keeps the same
+  `session_id` on the new row.
+- Logout revokes all active rows matching `(user_id, session_id)`.
 - Reuse of a revoked token is rejected and may revoke the whole family.
 
 ### `categories`
@@ -286,7 +297,7 @@ Indexes:
 Indexes:
 
 - `uq_products_slug (slug)`
-- `idx_products_category_id_id (category_id, id)` — benchmark read path
+- `idx_products_category_active_id (category_id, active, id)` — benchmark read path
 - `idx_products_price (price)`
 - `idx_products_active_created_at (active, created_at)`
 
@@ -387,7 +398,7 @@ Rules:
 | `payment_status` | ENUM(...) | no | 'pending' | see below |
 | `subtotal` | BIGINT | no | | |
 | `discount` | BIGINT | no | 0 | |
-| `tax` | BIGINT | no | 0 | 2% of subtotal |
+| `tax` | BIGINT | no | 0 | 2% of `max(0, subtotal - discount)` |
 | `shipping_price` | BIGINT | no | 0 | |
 | `total` | BIGINT | no | | |
 | `shipping_address` | JSON | no | | snapshot |
@@ -512,18 +523,20 @@ Indexes:
 
 Rules:
 
-- Written in the same transaction as the business change.
-- Worker polls with `FOR UPDATE SKIP LOCKED`, marks `processing`, then `sent` or
-  `failed`.
-- Retry with exponential backoff; set `status = failed` after 5 attempts. The
-  failed rows are the dead-letter queue in v1; no separate table.
+- Written in the same MySQL transaction as the business change (`orders` / webhook).
+- Worker polls `outbox` with `FOR UPDATE SKIP LOCKED`, marks `processing`,
+  enqueues the job onto the BullMQ `email` queue with `jobId = "outbox:<id>"`
+  for idempotency, then marks the row `sent`.
+- Retry with exponential backoff if enqueueing to Redis fails; set
+  `status = failed` after 5 enqueue attempts. SMTP delivery retries, backoff,
+  and the email dead-letter queue are handled by BullMQ `email`.
 - Cron prunes `sent` rows older than 7 days.
 
 ## 4. Index rationale
 
 | Query | Index |
 |---|---|
-| Products by category, ordered by id | `idx_products_category_id_id` |
+| Products by category, ordered by id | `idx_products_category_active_id` |
 | Products by price | `idx_products_price` |
 | Product by slug | `uq_products_slug` |
 | User orders by date | `idx_orders_user_created` |
@@ -543,7 +556,7 @@ ORDER BY id
 LIMIT 20 OFFSET 0;
 ```
 
-Verify with `EXPLAIN` that `idx_products_category_id_id` is used.
+Verify with `EXPLAIN` that `idx_products_category_active_id` is used.
 
 ## 5. Seed data
 
@@ -561,7 +574,8 @@ Rules:
 
 - Fixed random seed (`faker.seed(42)` or equivalent).
 - Fixed IDs for categories 1–50 and products 1–100.
-- Product 1–100 stock = 1,000,000 for benchmark writes.
+- Product 1–100 stock = 1,000,000 and `colors = ["black", "white"]` for
+  benchmark writes.
 - Generate one Argon2id hash for the seed password and reuse it for all seed
   users. Never hash 1,000 passwords one by one during seed.
 - Seed is idempotent: use upserts or truncate-and-insert in a dedicated script.

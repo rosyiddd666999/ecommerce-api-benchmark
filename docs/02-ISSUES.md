@@ -139,7 +139,7 @@ M3-03 Add GET /api/v1/products with pagination and Redis cache-aside
 Acceptance criteria:
 - [ ] GET /api/v1/products?category_id=1&page=1&limit=20 returns 200
 - [ ] Response envelope matches docs/07-API-CONTRACT.md
-- [ ] Query uses index idx_products_category_id_id
+- [ ] Query uses index idx_products_category_active_id
 - [ ] Second identical request is served from Redis
 - [ ] Product update invalidates the list cache
 - [ ] Unit test for cache key and invalidation

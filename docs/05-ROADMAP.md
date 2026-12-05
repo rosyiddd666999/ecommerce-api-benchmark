@@ -211,7 +211,7 @@ Cart, checkout, stock safety, Stripe, and idempotent webhooks.
 | M4-05 | Idempotency key | Duplicate checkout returns the same order |
 | M4-06 | Stripe webhook | Raw body signature verification |
 | M4-07 | Processed events | Unique `event_id`, exactly-once effect |
-| M4-08 | Outbox | Email job written in the same transaction |
+| M4-08 | Outbox | Email event row written in the same DB transaction |
 | M4-09 | Order status machine | Allowed transitions and cancellation restock |
 | M4-10 | Commerce tests | Concurrency, idempotency, webhook replay |
 
@@ -234,9 +234,9 @@ Background work and basic production visibility.
 
 | ID | Task | Output |
 |---|---|---|
-| M5-01 | BullMQ queues | `email`, `maintenance` |
+| M5-01 | BullMQ queues | `email` (fed by outbox relay), `maintenance` |
 | M5-02 | Worker process | Separate `bun run start:worker` process/container |
-| M5-03 | Email worker | Nodemailer + Mailpit locally |
+| M5-03 | Outbox relay & email | Poll `outbox`, enqueue to BullMQ `email`, send via Nodemailer/Mailpit |
 | M5-04 | Cron 1 | Cancel pending orders older than 24 hours |
 | M5-05 | Cron 2 | Expire coupons and prune processed events |
 | M5-06 | Prometheus metrics | HTTP, DB pool, Redis, cache, queue metrics |
