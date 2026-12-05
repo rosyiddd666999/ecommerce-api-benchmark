@@ -217,7 +217,9 @@ chmod 600 /opt/niche-ecommerce/.env.production
 ## 4. Deploy flow
 
 Production deploys are performed by `.github/workflows/deploy.yml` after CI on
-`main` succeeds. The workflow:
+`main` succeeds (once repository variable `DEPLOY_ENABLED=true` is set; before
+M8, `deploy.yml` builds and pushes the image to GHCR and skips the SSH step).
+The workflow:
 
 1. Downloads the immutable image `ghcr.io/<owner>/<repo>/api-elysia:sha-<short>`.
 2. Copies the Compose file, Caddyfile, deploy script, and backup script to the

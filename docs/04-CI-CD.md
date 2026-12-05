@@ -211,6 +211,11 @@ If not, the deploy is skipped with a notice. This prevents failures during the
 M0/M1 transition. The guard also refuses to deploy a commit that is not the
 current `main` HEAD, so a stale workflow run cannot overwrite a newer deploy.
 
+Additionally, the SSH `deploy` job requires repository variable
+`DEPLOY_ENABLED=true`. While `DEPLOY_ENABLED` is unset or `false` (during M1–M7),
+the workflow still builds and pushes the immutable image to GHCR, while skipping
+the VPS SSH step cleanly without failing on missing VPS secrets.
+
 ### Build and push
 
 - Registry: GHCR.
@@ -299,6 +304,12 @@ Also create an environment variable, not a secret:
 | Variable | Purpose |
 |---|---|
 | `DOMAIN` | Public API domain used by the environment URL and deploy script |
+
+And set this **repository** variable when ready to enable VPS SSH deployment (M8):
+
+| Variable | Purpose |
+|---|---|
+| `DEPLOY_ENABLED` | Set to `true` to run the SSH `deploy` job; leave unset/`false` during M1–M7 |
 
 If the GHCR package is private, also add a `GHCR_PAT` with `read:packages` and
 log in on the VPS. If the package is public, no token is needed.
