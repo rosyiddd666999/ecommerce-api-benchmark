@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { sql } from "drizzle-orm";
 import type { RowDataPacket } from "mysql2/promise";
 import { createDb } from "../../src/db";
+import { resolveTestDatabaseUrl } from "./helpers/env";
 
 interface TableNameRow extends RowDataPacket {
   table_name: string;
@@ -11,12 +12,9 @@ interface IndexNameRow extends RowDataPacket {
   index_name: string;
 }
 
-const databaseUrl =
-  process.env.DATABASE_URL ?? "mysql://app:app@127.0.0.1:3306/ecommerce";
-
 describe("Integration: MySQL schema & migrations", () => {
   it("has all 13 migrated tables and benchmark product index", async () => {
-    const { db, pool } = createDb(databaseUrl, 1);
+    const { db, pool } = createDb(resolveTestDatabaseUrl(), 1);
 
     try {
       const [tableRows] = await pool.query<TableNameRow[]>(

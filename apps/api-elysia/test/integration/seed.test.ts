@@ -8,13 +8,11 @@ import {
   getSeedCounts,
   seedDatabase,
 } from "../../src/db/seed/runner";
-
-const databaseUrl =
-  process.env.DATABASE_URL ?? "mysql://root:root@127.0.0.1:3306/app_test";
+import { resolveTestDatabaseUrl } from "./helpers/env";
 
 describe("Integration: deterministic seed & EXPLAIN", () => {
   it("is idempotent and verifies admin password + product index plan", async () => {
-    const { db, pool } = createDb(databaseUrl, 2);
+    const { db, pool } = createDb(resolveTestDatabaseUrl(), 2);
 
     try {
       const firstCounts = await seedDatabase(db, pool, TEST_SEED_PROFILE);

@@ -1,25 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { createApp } from "../../src/app";
-import { loadConfig } from "../../src/config/env";
 import { createReadinessResources } from "../../src/health/readiness";
-
-function loadIntegrationConfig(
-  overrides: Record<string, string | undefined> = {},
-) {
-  return loadConfig({
-    NODE_ENV: "test",
-    DATABASE_URL: "mysql://app:app@127.0.0.1:3306/ecommerce",
-    REDIS_URL: "redis://127.0.0.1:6379",
-    S3_ENDPOINT: "http://127.0.0.1:9000",
-    S3_BUCKET: "ecommerce",
-    S3_ACCESS_KEY: "minioadmin",
-    S3_SECRET_KEY: "minioadmin",
-    JWT_ACCESS_SECRET: "ci-test-access-secret",
-    JWT_REFRESH_SECRET: "ci-test-refresh-secret",
-    ...process.env,
-    ...overrides,
-  });
-}
+import { loadIntegrationConfig } from "./helpers/env";
 
 describe("Integration: /health and /ready", () => {
   it("returns 200 on /health and /ready when MySQL, Redis, and MinIO are healthy", async () => {
