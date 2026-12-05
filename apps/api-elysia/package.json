@@ -1,0 +1,22 @@
+{
+  "name": "@niche-ecommerce/api-elysia",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch src/index.ts",
+    "start": "bun src/index.ts",
+    "start:worker": "echo 'Worker process is implemented in M5.' && exit 1",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "bun test test/unit",
+    "test:integration": "bun test test/integration",
+    "db:generate": "echo 'Drizzle schema and migrations are added in M1-03.'",
+    "db:migrate": "echo 'Drizzle migrations are added in M1-03.'",
+    "db:seed": "echo 'Development seed is added in M1-04.'",
+    "db:seed:test": "echo 'Test seed is added in M1-04.'",
+    "db:seed:bench": "echo 'Benchmark seed is added in M1-04.'"
+  },
+  "dependencies": {
+    "elysia": "^1.4.32"
+  }
+}

@@ -1,0 +1,16 @@
+.git
+.github
+.env
+.env.*
+node_modules
+**/node_modules
+dist
+build
+coverage
+docs
+infra
+scripts
+benchmarks
+*.md
+*.log
+.DS_Store
