@@ -326,7 +326,7 @@ The bootstrap must create the bucket from `S3_BUCKET`. If it does not exist:
 ```bash
 docker run --rm --network host \
   -e MC_HOST_local="http://minioadmin:minioadmin@127.0.0.1:9000" \
-  minio/mc:latest mb --ignore-existing local/ecommerce
+  pgsty/mc:RELEASE.2026-11-12T00-00-00Z mb --ignore-existing local/ecommerce
 ```
 
 Presigned upload smoke test (after M3):
@@ -335,7 +335,7 @@ Presigned upload smoke test (after M3):
 curl -X POST http://localhost:3000/api/v1/products/1/images/presign \
   -H "Authorization: Bearer <admin-token>" \
   -H "Content-Type: application/json" \
-  -d '{"contentType":"image/jpeg","fileName":"cover.jpg"}'
+  -d '{"content_type":"image/jpeg","file_name":"cover.jpg"}'
 ```
 
 Then PUT the returned URL with a real image file. Verify the object appears in
