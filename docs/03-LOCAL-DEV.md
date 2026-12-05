@@ -356,13 +356,14 @@ dependencies.
 
 ```bash
 docker compose --profile core up -d
-bun run db:migrate
-bun run db:seed:test
+DATABASE_URL="mysql://app:app@127.0.0.1:3306/ecommerce_test" bun run db:migrate
+DATABASE_URL="mysql://app:app@127.0.0.1:3306/ecommerce_test" bun run db:seed:test
 bun run test:integration
 ```
 
-Integration tests use a dedicated database (`ecommerce_test`). They must not
-truncate the development database.
+Integration tests use a dedicated database (`ecommerce_test`, initialized
+automatically by Compose) or `TEST_DATABASE_URL` / `app_test` in CI. They refuse
+to run against non-test databases such as `ecommerce`.
 
 ### Coverage
 
