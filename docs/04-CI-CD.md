@@ -75,6 +75,7 @@ Validates that the PR title follows Conventional Commits. Runs only on
 - `bun install --frozen-lockfile`
 - `bun run lint`
 - `bun run typecheck`
+- Drizzle migration drift check (`bun run db:generate`, failing if tracked or untracked changes appear under `apps/api-elysia/drizzle/`)
 
 ### `test-unit`
 
@@ -356,15 +357,18 @@ workflows in the repository, which is broader than necessary.
 
 ### CI check
 
-The API CI should eventually run:
+The `lint-typecheck` job runs:
 
 ```bash
 bun run db:generate
-git diff --exit-code
+git diff --exit-code -- apps/api-elysia/drizzle
+test -z "$(git status --porcelain -- apps/api-elysia/drizzle)"
 ```
 
-If this fails, a schema change was made without committing the generated
-migration. This check is added after the Drizzle setup exists in M1.
+If this fails, a change was made under `apps/api-elysia/src/db/schema/` without
+committing the generated migration. Run `bun run db:generate`, review the
+generated SQL under `apps/api-elysia/drizzle/`, and commit all generated files
+in the same PR.
 
 ### Production sequence
 

@@ -105,6 +105,17 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run lint
       - run: bun run typecheck
+      - name: Check Drizzle migration drift
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun run db:generate
+          if ! git diff --exit-code -- apps/api-elysia/drizzle || \
+             [ -n "$(git status --porcelain -- apps/api-elysia/drizzle)" ]; then
+            echo "::error::Drizzle schema changes detected without committed migrations. Run 'bun run db:generate' and commit apps/api-elysia/drizzle/."
+            git status --short -- apps/api-elysia/drizzle
+            exit 1
+          fi
 
   test-unit:
     name: Unit tests
