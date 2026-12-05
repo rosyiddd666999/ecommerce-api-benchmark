@@ -8,6 +8,8 @@ export function createPool(databaseUrl: string, connectionLimit = 10) {
     connectionLimit,
     timezone: "Z",
     charset: "utf8mb4",
+    enableKeepAlive: true,
+    allowPublicKeyRetrieval: true,
   });
 }
 
