@@ -12,9 +12,9 @@
     "test:integration": "bun test test/integration",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "bun src/db/migrate.ts",
-    "db:seed": "echo 'Development seed is added in M1-04.'",
-    "db:seed:test": "echo 'Test seed is added in M1-04.'",
-    "db:seed:bench": "echo 'Benchmark seed is added in M1-04.'"
+    "db:seed": "bun src/db/seed/dev.ts",
+    "db:seed:test": "bun src/db/seed/test.ts",
+    "db:seed:bench": "bun src/db/seed/dev.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",
