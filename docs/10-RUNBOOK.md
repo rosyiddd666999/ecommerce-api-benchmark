@@ -234,9 +234,10 @@ Production deploys are performed by `.github/workflows/deploy.yml` after CI on
 
 Do not build on the VPS. The VPS only pulls images.
 
-Before the first production deploy, replace the `minio/minio:latest` and
-`minio/mc:latest` tags in the Compose file with tested release tags and record
-the versions in the release notes. Other base images are already pinned.
+The Compose file pins tested community S3-compatible MinIO images
+(`pgsty/minio:RELEASE.2026-08-04T00-00-00Z` and `pgsty/mc:RELEASE.2026-11-12T00-00-00Z`),
+replacing the discontinued `minio/minio` Docker Hub images. Record any tag
+upgrades in release notes. Other base images are already pinned.
 
 If the GHCR package is private, log in once as `deploy` with a PAT that has
 `read:packages`:

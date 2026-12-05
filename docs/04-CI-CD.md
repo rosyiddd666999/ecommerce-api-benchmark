@@ -91,7 +91,7 @@ Uses GitHub Actions service containers:
 - Redis 7 with health check.
 - MinIO started with `docker run` because service containers cannot override the
   MinIO server command.
-- Creates the test bucket with `minio/mc`.
+- Creates the test bucket with `pgsty/mc`.
 - Runs migrations and the test seed.
 - Runs `bun run test:integration`.
 

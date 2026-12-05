@@ -1,0 +1,28 @@
+{
+  "name": "niche-ecommerce-rest-api",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "bun run --cwd apps/api-elysia dev",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "typecheck": "bun run --cwd apps/api-elysia typecheck",
+    "test": "bun run test:unit && bun run test:integration",
+    "test:unit": "bun run --cwd apps/api-elysia test:unit",
+    "test:integration": "bun run --cwd apps/api-elysia test:integration",
+    "db:generate": "bun run --cwd apps/api-elysia db:generate",
+    "db:migrate": "bun run --cwd apps/api-elysia db:migrate",
+    "db:seed": "bun run --cwd apps/api-elysia db:seed",
+    "db:seed:test": "bun run --cwd apps/api-elysia db:seed:test",
+    "db:seed:bench": "bun run --cwd apps/api-elysia db:seed:bench",
+    "bench": "echo 'Benchmark suite is implemented in M7 (see docs/09-BENCHMARK.md).'"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

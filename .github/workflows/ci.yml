@@ -209,7 +209,7 @@ jobs:
             -p 9000:9000 \
             -e MINIO_ROOT_USER=minioadmin \
             -e MINIO_ROOT_PASSWORD=minioadmin \
-            minio/minio:latest server /data
+            pgsty/minio:RELEASE.2026-08-04T00-00-00Z server /data
           for _ in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null; then
               exit 0
@@ -222,7 +222,7 @@ jobs:
         run: |
           docker run --rm --network host \
             -e MC_HOST_local=http://minioadmin:minioadmin@127.0.0.1:9000 \
-            minio/mc:latest mb --ignore-existing local/ecommerce-test
+            pgsty/mc:RELEASE.2026-11-12T00-00-00Z mb --ignore-existing local/ecommerce-test
       - run: bun install --frozen-lockfile
       - name: Migrate and seed test database
         run: |
