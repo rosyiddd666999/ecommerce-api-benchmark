@@ -1,0 +1,13 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1796479967589,
+      "tag": "0000_daffy_edwin_jarvis",
+      "breakpoints": true
+    }
+  ]
+}

@@ -13,6 +13,7 @@
       "biome.json",
       "apps/**/*.ts",
       "apps/**/*.json",
+      "!apps/api-elysia/drizzle",
       "benchmarks/**/*.ts",
       "benchmarks/**/*.js",
       "benchmarks/**/*.json"

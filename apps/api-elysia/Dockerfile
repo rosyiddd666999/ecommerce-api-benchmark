@@ -17,6 +17,7 @@ COPY --from=deps /app/package.json ./package.json
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/apps/api-elysia/package.json ./apps/api-elysia/package.json
 COPY --from=deps /app/apps/api-elysia/node_modules ./apps/api-elysia/node_modules
+COPY apps/api-elysia/drizzle ./apps/api-elysia/drizzle
 COPY apps/api-elysia/src ./apps/api-elysia/src
 
 WORKDIR /app/apps/api-elysia
