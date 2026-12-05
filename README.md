@@ -81,7 +81,7 @@ These commands are the target contract and become available in M0/M1:
 ```bash
 cp .env.example .env
 bun install
-docker compose up -d
+docker compose --profile core up -d
 bun run db:migrate
 bun run db:seed
 bun run dev

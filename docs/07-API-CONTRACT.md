@@ -97,16 +97,18 @@ Rules:
 
 ### Tokens
 
-- Access token: JWT, 15 minutes, sent as `Authorization: Bearer <token>`.
-- Refresh token: opaque or JWT, 7 days, rotated on every refresh.
+- Access token: JWT, 15 minutes, sent as `Authorization: Bearer <token>`. Includes
+  a `sid` (UUID session ID) claim linked to `refresh_tokens.session_id`.
+- Refresh token: opaque or JWT, 7 days, rotated on every refresh while keeping
+  the same `session_id` for that login session.
 - Refresh token hash is stored in `refresh_tokens`; raw tokens are never stored.
 - The refresh token is set as an `HttpOnly`, `Secure` (production),
   `SameSite=Lax`, `Path=/api/v1/auth` cookie named `refresh_token`, with a
   7-day `Max-Age`.
 - The login/refresh response also returns the refresh token in the body for
   mobile clients. Web clients should rely on the cookie.
-- Logout revokes the current refresh token; logout-all revokes all user tokens
-  (optional v1.1).
+- Logout revokes all active refresh tokens matching `(user_id, sid)` from the
+  verified access token; logout-all revokes all user tokens (optional v1.1).
 
 ### Roles
 
@@ -126,12 +128,12 @@ X-Request-Id: <optional uuid>    # optional; server generates if absent
 
 ## 5. Rate limits
 
-| Scope | Limit | Key |
-|---|---|---|
-| `/auth/*` | 10 requests / minute | IP |
-| `POST /orders` | 30 requests / minute | User ID |
-| `GET /products*` | 120 requests / minute | IP |
-| Other authenticated routes | 300 requests / minute | User ID |
+| Scope | Default limit | Env override | Key |
+|---|---:|---|---|
+| `/auth/*` | 10 requests / minute | `RATE_LIMIT_AUTH_MAX` | IP |
+| `POST /orders` | 30 requests / minute | `RATE_LIMIT_ORDERS_MAX` | User ID |
+| `GET /products*` | 120 requests / minute | `RATE_LIMIT_PRODUCTS_MAX` | IP |
+| Other authenticated routes | 300 requests / minute | `RATE_LIMIT_API_MAX` | User ID |
 
 Response headers:
 
@@ -251,7 +253,10 @@ INVALID_REFRESH_TOKEN`.
 
 Auth: access token.
 
-Revokes the current refresh token and clears the cookie.
+Uses `(user_id, sid)` from the verified access token to revoke active refresh
+tokens for the current session and clears the `refresh_token` cookie. No
+request body is required (works identically for web and mobile clients).
+Idempotent if the session is already revoked.
 
 Response `204`.
 
@@ -370,6 +375,7 @@ Product shape:
   "images": [],
   "ratings_average": 4.5,
   "ratings_quantity": 10,
+  "active": true,
   "created_at": "2026-01-31T12:00:00.000Z",
   "updated_at": "2026-01-31T12:00:00.000Z"
 }
@@ -467,8 +473,11 @@ Rules:
 
 - Quantity must be ≥ 1.
 - The product must be active and have enough stock.
+- If `product.colors` is non-empty and `color` is provided, `color` must be one
+  of `product.colors`.
 - Adding the same product/color again increments quantity.
-- Cart totals are computed from current prices; never trust client prices.
+- Effective unit price is `price_after_discount ?? price`. Cart totals are
+  computed from current prices; never trust client prices.
 
 Cart response:
 
@@ -548,7 +557,10 @@ Rules:
   exceed `per_user_limit`.
 - `percent` discount is `subtotal * value / 100`, capped by `max_discount`.
 - `fixed` discount is `value`, capped by `subtotal`.
-- Subtotal is computed from the current cart; never trust a client subtotal.
+- Subtotal is computed from the current cart (cart-only preview in v1); never
+  trust a client subtotal.
+- `final_total` in the preview response is `max(0, subtotal - discount)` before
+  tax and shipping.
 - Redemption is recorded atomically during checkout, not during validation.
 
 ## 13. Order endpoints
@@ -595,13 +607,18 @@ Two modes:
 Rules:
 
 - `items` max 50 lines; quantity per line 1–100.
+- Effective unit price is `price_after_discount ?? price`. If `product.colors` is
+  non-empty and `color` is provided, `color` must be one of `product.colors`.
 - `shipping_address` is required unless the user has a default address.
-- Tax is 2% of subtotal, rounded to the nearest integer.
+- Tax is 2% of `max(0, subtotal - discount)`, rounded to the nearest integer.
 - Shipping is a flat `SHIPPING_FLAT_IDR` (default 15000); the client cannot set it.
 - Total = subtotal − discount + tax + shipping.
-- Stock is reserved with `SELECT ... FOR UPDATE` inside a transaction.
-- On success, create order, order items, coupon redemption, and outbox row in the
-  same transaction.
+- Stock is reserved with `SELECT ... FOR UPDATE` inside a short DB transaction
+  that creates `orders`, `order_items`, `coupon_redemptions`, and `outbox` rows
+  and commits before any external network call.
+- `PaymentGateway.createCheckoutSession(...)` runs outside the DB transaction;
+  the resulting `stripe_session_id` is saved afterwards. If session creation
+  fails, a compensating transaction cancels the pending order and restores stock.
 - Duplicate `Idempotency-Key` with the same canonical payload hash returns the
   original order.
 - Duplicate key with a different payload hash returns `409
@@ -650,8 +667,9 @@ For `PAYMENT_PROVIDER=mock`, `payment.checkout_url` may be a local mock URL and
     {
       "id": 200,
       "product_id": 1,
-      "title": "Smartphone X200",
+      "product_title": "Smartphone X200",
       "quantity": 1,
+      "color": "black",
       "unit_price": 3200000,
       "line_total": 3200000
     }

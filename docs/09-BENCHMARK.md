@@ -50,7 +50,7 @@ Reference target:
 | VPS | 4 vCPU, 8 GB RAM, 80 GB SSD |
 | OS | Ubuntu 24.04 LTS |
 | Docker | 29.x |
-| MySQL | 8.4 LTS, `innodb_buffer_pool_size=2G` |
+| MySQL | 8.4 LTS, `innodb_buffer_pool_size=1G` |
 | Redis | 7.4 |
 | Load generator | Separate 2 vCPU / 2 GB machine recommended |
 | Network | Same region, wired; report RTT |
@@ -139,7 +139,7 @@ GET /products?category_id=1&page=1&limit=20&sort=id
 ```
 
 Response must contain 20 products. The query uses
-`idx_products_category_id_id`. No Redis cache in Track A.
+`idx_products_category_active_id`. No Redis cache in Track A.
 
 ### Read: health
 
@@ -210,7 +210,10 @@ Security guard:
 Use the real Elysia API with:
 
 - JWT auth.
-- Rate limiting.
+- Rate limiting (`RATE_LIMIT_ENABLED=true`, with high env overrides such as
+  `RATE_LIMIT_PRODUCTS_MAX=1000000` and `RATE_LIMIT_ORDERS_MAX=1000000` so Redis
+  rate-limit execution stays in the critical path without returning `429`; record
+  the exact values in `meta.json`).
 - Idempotency.
 - Validation.
 - Transactions.
@@ -300,7 +303,7 @@ export default function () {
 ```js
 import http from 'k6/http';
 import { check } from 'k6';
-import { uuidv4 } from 'https://jslib.k6.io/k6-utils/1.4.0/index.js';
+import { uuidv4 } from './utils.js';
 
 const BASE = __ENV.BASE_URL;
 const RATE = Number(__ENV.RATE || 100);
