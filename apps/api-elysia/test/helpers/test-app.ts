@@ -13,6 +13,7 @@ import { MemoryProductRepository } from "../../src/catalog/product-repository";
 import { MemoryCartRepository } from "../../src/commerce/cart-repository";
 import { MemoryCouponRepository } from "../../src/commerce/coupon-repository";
 import { MemoryOrderRepository } from "../../src/commerce/order-repository";
+import { MemoryOutboxStore } from "../../src/commerce/outbox";
 import {
   MockPaymentProvider,
   type PaymentGateway,
@@ -74,15 +75,18 @@ export function createTestAppBundle(options: CreateTestAppBundleOptions = {}) {
     },
   });
 
+  const outboxStore = new MemoryOutboxStore();
   const orders = new MemoryOrderRepository({
     users,
     products,
     carts,
     coupons,
+    outbox: outboxStore,
   });
   const paymentGateway = options.paymentGateway ?? new MockPaymentProvider();
   const webhookProcessor =
-    options.webhookProcessor ?? new MemoryWebhookEventProcessor(orders);
+    options.webhookProcessor ??
+    new MemoryWebhookEventProcessor(orders, outboxStore);
 
   const jwt = createJwtService({
     accessSecret: "unit-test-access-secret-value-32-chars",
@@ -146,6 +150,7 @@ export function createTestAppBundle(options: CreateTestAppBundleOptions = {}) {
     carts,
     coupons,
     orders,
+    outboxStore,
     paymentGateway,
     productCache,
     cacheStore,

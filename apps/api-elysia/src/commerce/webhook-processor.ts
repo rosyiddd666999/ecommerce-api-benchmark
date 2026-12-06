@@ -10,6 +10,11 @@ import type {
   OrderStatus,
   PaymentStatus,
 } from "./order-repository";
+import {
+  insertOutboxEvent,
+  type MemoryOutboxStore,
+  type OutboxEventInput,
+} from "./outbox";
 import type {
   VerifiedStripeEvent,
   WebhookEventProcessor,
@@ -106,6 +111,50 @@ interface WebhookOrderMutation {
   paymentStatus?: PaymentStatus;
   paidAt?: Date | null;
   stripePaymentIntentId?: string | null;
+}
+
+function buildWebhookOutboxEvent(
+  event: VerifiedStripeEvent,
+  order: OrderRecord,
+  mutation: WebhookOrderMutation,
+): OutboxEventInput | null {
+  if (mutation.status === "paid") {
+    return {
+      topic: "email.order_paid",
+      payload: {
+        order_id: order.id,
+        user_id: order.userId,
+        total: order.total,
+        stripe_event_id: event.id,
+      },
+    };
+  }
+
+  if (mutation.paymentStatus === "failed" && order.paymentStatus !== "failed") {
+    return {
+      topic: "email.payment_failed",
+      payload: {
+        order_id: order.id,
+        user_id: order.userId,
+        total: order.total,
+        stripe_event_id: event.id,
+      },
+    };
+  }
+
+  if (mutation.status === "refunded") {
+    return {
+      topic: "email.order_refunded",
+      payload: {
+        order_id: order.id,
+        user_id: order.userId,
+        total: order.total,
+        stripe_event_id: event.id,
+      },
+    };
+  }
+
+  return null;
 }
 
 function computeOrderMutationForEvent(
@@ -338,6 +387,11 @@ export class MySqlWebhookEventProcessor implements WebhookEventProcessor {
         })
         .where(eq(orders.id, targetOrder.id));
 
+      const outboxEvent = buildWebhookOutboxEvent(event, targetOrder, mutation);
+      if (outboxEvent) {
+        await insertOutboxEvent(tx, outboxEvent);
+      }
+
       return { duplicate: false };
     });
   }
@@ -349,7 +403,10 @@ export class MySqlWebhookEventProcessor implements WebhookEventProcessor {
 export class MemoryWebhookEventProcessor implements WebhookEventProcessor {
   private readonly processedEventIds = new Set<string>();
 
-  constructor(private readonly orders: MemoryOrderRepository) {}
+  constructor(
+    private readonly orders: MemoryOrderRepository,
+    private readonly outbox?: MemoryOutboxStore,
+  ) {}
 
   async processStripeEvent(
     event: VerifiedStripeEvent,
@@ -397,6 +454,14 @@ export class MemoryWebhookEventProcessor implements WebhookEventProcessor {
       const mutation = computeOrderMutationForEvent(event, targetOrder);
       if (mutation) {
         this.orders.updateFromWebhook(targetOrder.id, mutation);
+        const outboxEvent = buildWebhookOutboxEvent(
+          event,
+          targetOrder,
+          mutation,
+        );
+        if (outboxEvent) {
+          this.outbox?.record(outboxEvent);
+        }
       }
     }
 
