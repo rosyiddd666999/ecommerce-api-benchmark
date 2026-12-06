@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { UserRole } from "../auth/jwt";
 import type { Database } from "../db";
+import { isDuplicateKeyError } from "../db/errors";
 import { type UserAddress, users } from "../db/schema/auth";
 import { ConflictError, NotFoundAppError } from "../errors/app-error";
 
@@ -72,24 +73,6 @@ export function toPublicUserProfile(user: UserRecord): PublicUserProfile {
     phone: user.phone,
     addresses: user.addresses,
   };
-}
-
-function isDuplicateKeyError(error: unknown): boolean {
-  if (typeof error !== "object" || error === null) {
-    return false;
-  }
-
-  const record = error as { code?: unknown; errno?: unknown; cause?: unknown };
-  if (record.code === "ER_DUP_ENTRY" || record.errno === 1062) {
-    return true;
-  }
-
-  if (typeof record.cause === "object" && record.cause !== null) {
-    const cause = record.cause as { code?: unknown; errno?: unknown };
-    return cause.code === "ER_DUP_ENTRY" || cause.errno === 1062;
-  }
-
-  return false;
 }
 
 function mapRowToRecord(row: typeof users.$inferSelect): UserRecord {

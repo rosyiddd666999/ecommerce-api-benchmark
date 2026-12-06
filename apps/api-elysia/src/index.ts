@@ -4,6 +4,7 @@ import {
   createAuthTokenService,
   MySqlRefreshTokenStore,
 } from "./auth/token-service";
+import { MySqlCategoryRepository } from "./catalog/category-repository";
 import { ConfigValidationError, loadConfig } from "./config/env";
 import { createDb } from "./db";
 import { createReadinessResources } from "./health/readiness";
@@ -44,6 +45,7 @@ const tokenService = createAuthTokenService({
   refreshTtl: config.auth.jwtRefreshTtl,
 });
 const users = new MySqlUserRepository(db);
+const categories = new MySqlCategoryRepository(db);
 
 const app = createApp({
   allowedOrigins: config.allowedOrigins,
@@ -58,6 +60,10 @@ const app = createApp({
       domain: config.auth.cookieDomain || undefined,
       maxAgeSeconds: tokenService.refreshTtlSeconds,
     },
+  },
+  catalog: {
+    categories,
+    publicAssetBaseUrl: config.s3.publicUrl,
   },
   rateLimit: {
     config: createRateLimitConfigFromAppConfig(config),

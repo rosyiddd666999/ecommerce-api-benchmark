@@ -1,10 +1,15 @@
 import { Elysia, t } from "elysia";
+import type { CategoryRepository } from "../catalog/category-repository";
 import { type AuthRoutesDeps, createAuthRoutesPlugin } from "./auth";
+import { createCategoriesRoutesPlugin } from "./categories";
 import { createUsersRoutesPlugin } from "./users";
 
 const API_VERSION = "0.1.0";
 
-export type ApiV1Deps = AuthRoutesDeps;
+export interface ApiV1Deps extends AuthRoutesDeps {
+  categories: CategoryRepository;
+  publicAssetBaseUrl: string;
+}
 
 export function createApiV1Plugin(deps: ApiV1Deps) {
   return new Elysia({ name: "api-v1", prefix: "/api/v1" })
@@ -34,5 +39,13 @@ export function createApiV1Plugin(deps: ApiV1Deps) {
       },
     )
     .use(createAuthRoutesPlugin(deps))
-    .use(createUsersRoutesPlugin({ users: deps.users, jwt: deps.jwt }));
+    .use(createUsersRoutesPlugin({ users: deps.users, jwt: deps.jwt }))
+    .use(
+      createCategoriesRoutesPlugin({
+        categories: deps.categories,
+        users: deps.users,
+        jwt: deps.jwt,
+        publicAssetBaseUrl: deps.publicAssetBaseUrl,
+      }),
+    );
 }

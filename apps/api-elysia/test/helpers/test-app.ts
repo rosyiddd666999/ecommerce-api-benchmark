@@ -4,6 +4,7 @@ import {
   createAuthTokenService,
   MemoryRefreshTokenStore,
 } from "../../src/auth/token-service";
+import { MemoryCategoryRepository } from "../../src/catalog/category-repository";
 import type { CreateLoggerOptions } from "../../src/logging/logger";
 import { createLogger } from "../../src/logging/logger";
 import type { RateLimitConfig } from "../../src/rate-limit/limiter";
@@ -23,6 +24,7 @@ export interface CreateTestAppBundleOptions {
 export function createTestAppBundle(options: CreateTestAppBundleOptions = {}) {
   const baseUsers = new MemoryUserRepository();
   const tokenStore = new MemoryRefreshTokenStore();
+  const categories = new MemoryCategoryRepository();
   const rateLimitStore = new MemoryRateLimitStore(options.now);
 
   const users: MemoryUserRepository = Object.assign(baseUsers, {
@@ -71,6 +73,10 @@ export function createTestAppBundle(options: CreateTestAppBundleOptions = {}) {
         maxAgeSeconds: tokenService.refreshTtlSeconds,
       },
     },
+    catalog: {
+      categories,
+      publicAssetBaseUrl: "http://localhost:9000/ecommerce",
+    },
     rateLimit: options.rateLimitConfig
       ? {
           config: options.rateLimitConfig,
@@ -79,5 +85,13 @@ export function createTestAppBundle(options: CreateTestAppBundleOptions = {}) {
       : undefined,
   });
 
-  return { app, users, jwt, tokenService, tokenStore, rateLimitStore };
+  return {
+    app,
+    users,
+    categories,
+    jwt,
+    tokenService,
+    tokenStore,
+    rateLimitStore,
+  };
 }

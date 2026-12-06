@@ -3,6 +3,7 @@ import type { RefreshCookieConfig } from "./auth/cookies";
 import { extractBearerToken } from "./auth/guards";
 import type { JwtService } from "./auth/jwt";
 import type { AuthTokenService } from "./auth/token-service";
+import type { CategoryRepository } from "./catalog/category-repository";
 import { ServiceUnavailableError } from "./errors/app-error";
 import { createHealthPlugin } from "./health/plugin";
 import type { ReadinessProbes } from "./health/readiness";
@@ -43,12 +44,18 @@ export interface CreateAppAuthOptions {
   cookie: RefreshCookieConfig;
 }
 
+export interface CreateAppCatalogOptions {
+  categories: CategoryRepository;
+  publicAssetBaseUrl: string;
+}
+
 export interface CreateAppOptions {
   allowedOrigins?: string[];
   trustProxy?: boolean;
   logger?: AppLogger;
   jwt?: JwtService;
   auth?: CreateAppAuthOptions;
+  catalog?: CreateAppCatalogOptions;
   rateLimit?: CreateAppRateLimitOptions;
   readinessProbes?: ReadinessProbes;
   readinessTimeoutMs?: number;
@@ -56,6 +63,23 @@ export interface CreateAppOptions {
 }
 
 const DEFAULT_ALLOWED_ORIGINS = ["http://localhost:3001"];
+
+function createUnconfiguredCatalogOptions(): CreateAppCatalogOptions {
+  const unconfigured = (): never => {
+    throw new ServiceUnavailableError("Catalog service is not configured");
+  };
+
+  return {
+    categories: {
+      list: async () => unconfigured(),
+      findById: async () => unconfigured(),
+      create: async () => unconfigured(),
+      update: async () => unconfigured(),
+      delete: async () => unconfigured(),
+    },
+    publicAssetBaseUrl: "http://localhost:9000/ecommerce",
+  };
+}
 
 function createUnconfiguredAuthOptions(): CreateAppAuthOptions {
   const unconfigured = (): never => {
@@ -97,6 +121,7 @@ export function createApp(options: CreateAppOptions = {}) {
   const allowedOrigins = options.allowedOrigins ?? DEFAULT_ALLOWED_ORIGINS;
   const logger = options.logger ?? createLogger({ enabled: false });
   const authDeps = options.auth ?? createUnconfiguredAuthOptions();
+  const catalogDeps = options.catalog ?? createUnconfiguredCatalogOptions();
   const jwtForRateLimit = options.jwt ?? options.auth?.jwt;
 
   const handleUnexpectedError: ErrorHandlerPluginOptions["onUnexpectedError"] =
@@ -168,6 +193,7 @@ export function createApp(options: CreateAppOptions = {}) {
     .use(
       createApiV1Plugin({
         ...authDeps,
+        ...catalogDeps,
         trustProxy: options.trustProxy ?? false,
       }),
     )
