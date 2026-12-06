@@ -1150,6 +1150,47 @@ export class MemoryOrderRepository implements OrderRepository {
     };
   }
 
+  findByIdInternal(orderId: number): OrderRecord | null {
+    return this.ordersById.get(orderId) ?? null;
+  }
+
+  findByStripeSessionId(sessionId: string): OrderRecord | null {
+    for (const order of this.ordersById.values()) {
+      if (order.stripeSessionId === sessionId) {
+        return order;
+      }
+    }
+    return null;
+  }
+
+  findByPaymentIntentId(paymentIntentId: string): OrderRecord | null {
+    for (const order of this.ordersById.values()) {
+      if (order.stripePaymentIntentId === paymentIntentId) {
+        return order;
+      }
+    }
+    return null;
+  }
+
+  updateFromWebhook(
+    orderId: number,
+    patch: Partial<
+      Pick<
+        OrderRecord,
+        "status" | "paymentStatus" | "paidAt" | "stripePaymentIntentId"
+      >
+    >,
+  ): void {
+    const existing = this.ordersById.get(orderId);
+    if (!existing) {
+      return;
+    }
+    this.ordersById.set(orderId, {
+      ...existing,
+      ...patch,
+    });
+  }
+
   async findByIdForViewer(
     orderId: number,
     viewer: { userId: number; role: UserRole },
