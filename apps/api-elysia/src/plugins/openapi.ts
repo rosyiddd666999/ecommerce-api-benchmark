@@ -22,6 +22,10 @@ export function createOpenApiPlugin() {
         { name: "Auth", description: "Authentication and session management" },
         { name: "Users", description: "Authenticated user profile endpoints" },
         { name: "Categories", description: "Product category catalog" },
+        {
+          name: "Products",
+          description: "Product catalog management and browsing",
+        },
       ],
       components: {
         securitySchemes: {

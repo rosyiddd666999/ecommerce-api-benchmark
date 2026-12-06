@@ -5,6 +5,7 @@ import {
   MemoryRefreshTokenStore,
 } from "../../src/auth/token-service";
 import { MemoryCategoryRepository } from "../../src/catalog/category-repository";
+import { MemoryProductRepository } from "../../src/catalog/product-repository";
 import type { CreateLoggerOptions } from "../../src/logging/logger";
 import { createLogger } from "../../src/logging/logger";
 import type { RateLimitConfig } from "../../src/rate-limit/limiter";
@@ -24,7 +25,11 @@ export interface CreateTestAppBundleOptions {
 export function createTestAppBundle(options: CreateTestAppBundleOptions = {}) {
   const baseUsers = new MemoryUserRepository();
   const tokenStore = new MemoryRefreshTokenStore();
-  const categories = new MemoryCategoryRepository();
+  let products: MemoryProductRepository;
+  const categories = new MemoryCategoryRepository((categoryId) =>
+    products.hasProductsInCategory(categoryId),
+  );
+  products = new MemoryProductRepository(categories);
   const rateLimitStore = new MemoryRateLimitStore(options.now);
 
   const users: MemoryUserRepository = Object.assign(baseUsers, {
@@ -75,6 +80,7 @@ export function createTestAppBundle(options: CreateTestAppBundleOptions = {}) {
     },
     catalog: {
       categories,
+      products,
       publicAssetBaseUrl: "http://localhost:9000/ecommerce",
     },
     rateLimit: options.rateLimitConfig
@@ -89,6 +95,7 @@ export function createTestAppBundle(options: CreateTestAppBundleOptions = {}) {
     app,
     users,
     categories,
+    products,
     jwt,
     tokenService,
     tokenStore,

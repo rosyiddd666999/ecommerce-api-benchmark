@@ -152,10 +152,10 @@ describe("Tiered rate limiter middleware", () => {
     );
     const app = createApp({
       rateLimit: { config: rateLimitConfig, store },
-    }).get("/api/v1/products", () => ({ data: [] }));
+    }).get("/api/v1/products/track-b-probe", () => ({ data: [] }));
 
     const res = await app.handle(
-      new Request("http://localhost/api/v1/products"),
+      new Request("http://localhost/api/v1/products/track-b-probe"),
     );
     expect(res.status).toBe(200);
     expect(res.headers.get("x-ratelimit-limit")).toBe("100000");

@@ -8,6 +8,7 @@ import {
   MySqlRefreshTokenStore,
 } from "../../src/auth/token-service";
 import { MySqlCategoryRepository } from "../../src/catalog/category-repository";
+import { MySqlProductRepository } from "../../src/catalog/product-repository";
 import { createDb } from "../../src/db";
 import { users as usersTable } from "../../src/db/schema/auth";
 import {
@@ -46,6 +47,7 @@ describe("Integration: Category CRUD against MySQL", () => {
       },
       catalog: {
         categories,
+        products: new MySqlProductRepository(db),
         publicAssetBaseUrl: config.s3.publicUrl,
       },
     });
