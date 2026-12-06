@@ -15,6 +15,7 @@ import {
   createErrorHandlerPlugin,
   type ErrorHandlerPluginOptions,
 } from "./plugins/error-handler";
+import { createOpenApiPlugin } from "./plugins/openapi";
 import {
   createRateLimitPlugin,
   type RateLimitPluginOptions,
@@ -169,7 +170,8 @@ export function createApp(options: CreateAppOptions = {}) {
         ...authDeps,
         trustProxy: options.trustProxy ?? false,
       }),
-    );
+    )
+    .use(createOpenApiPlugin());
 }
 
 export type App = ReturnType<typeof createApp>;
