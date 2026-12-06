@@ -1,0 +1,83 @@
+import { createApp } from "../../src/app";
+import { createJwtService } from "../../src/auth/jwt";
+import {
+  createAuthTokenService,
+  MemoryRefreshTokenStore,
+} from "../../src/auth/token-service";
+import type { CreateLoggerOptions } from "../../src/logging/logger";
+import { createLogger } from "../../src/logging/logger";
+import type { RateLimitConfig } from "../../src/rate-limit/limiter";
+import { MemoryRateLimitStore } from "../../src/rate-limit/limiter";
+import { MemoryUserRepository } from "../../src/users/repository";
+
+export interface CreateTestAppBundleOptions {
+  now?: () => number;
+  rateLimitConfig?: RateLimitConfig;
+  loggerOptions?: CreateLoggerOptions;
+  trustProxy?: boolean;
+}
+
+/**
+ * Create an isolated in-memory App composition with synchronized user and refresh-token stores.
+ */
+export function createTestAppBundle(options: CreateTestAppBundleOptions = {}) {
+  const baseUsers = new MemoryUserRepository();
+  const tokenStore = new MemoryRefreshTokenStore();
+  const rateLimitStore = new MemoryRateLimitStore(options.now);
+
+  const users: MemoryUserRepository = Object.assign(baseUsers, {
+    async createCustomer(
+      input: Parameters<MemoryUserRepository["createCustomer"]>[0],
+    ) {
+      const created = await MemoryUserRepository.prototype.createCustomer.call(
+        baseUsers,
+        input,
+      );
+      tokenStore.setUser({
+        id: created.id,
+        role: created.role,
+        active: created.active,
+      });
+      return created;
+    },
+  });
+
+  const jwt = createJwtService({
+    accessSecret: "unit-test-access-secret-value-32-chars",
+    accessTtl: "15m",
+    now: options.now,
+  });
+
+  const tokenService = createAuthTokenService({
+    jwt,
+    store: tokenStore,
+    refreshTtl: "7d",
+    now: options.now,
+  });
+
+  const logger = options.loggerOptions
+    ? createLogger(options.loggerOptions)
+    : undefined;
+
+  const app = createApp({
+    trustProxy: options.trustProxy,
+    logger,
+    auth: {
+      users,
+      jwt,
+      tokenService,
+      cookie: {
+        secure: false,
+        maxAgeSeconds: tokenService.refreshTtlSeconds,
+      },
+    },
+    rateLimit: options.rateLimitConfig
+      ? {
+          config: options.rateLimitConfig,
+          store: rateLimitStore,
+        }
+      : undefined,
+  });
+
+  return { app, users, jwt, tokenService, tokenStore, rateLimitStore };
+}
