@@ -7,6 +7,7 @@ import {
   MemoryRefreshTokenStore,
 } from "../../src/auth/token-service";
 import { MemoryCategoryRepository } from "../../src/catalog/category-repository";
+import { MemoryProductRepository } from "../../src/catalog/product-repository";
 import { resolveUniqueSlug, slugify } from "../../src/catalog/slug";
 import { MemoryUserRepository } from "../../src/users/repository";
 import { bearerAuthHeader, createTestClient } from "../helpers/api-client";
@@ -73,6 +74,7 @@ async function setupCategoryTestApp(referencedCategoryIds = new Set<number>()) {
     },
     catalog: {
       categories,
+      products: new MemoryProductRepository(categories),
       publicAssetBaseUrl: "http://localhost:9000/ecommerce",
     },
   });

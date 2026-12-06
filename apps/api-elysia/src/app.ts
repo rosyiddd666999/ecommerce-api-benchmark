@@ -4,6 +4,7 @@ import { extractBearerToken } from "./auth/guards";
 import type { JwtService } from "./auth/jwt";
 import type { AuthTokenService } from "./auth/token-service";
 import type { CategoryRepository } from "./catalog/category-repository";
+import type { ProductRepository } from "./catalog/product-repository";
 import { ServiceUnavailableError } from "./errors/app-error";
 import { createHealthPlugin } from "./health/plugin";
 import type { ReadinessProbes } from "./health/readiness";
@@ -46,6 +47,7 @@ export interface CreateAppAuthOptions {
 
 export interface CreateAppCatalogOptions {
   categories: CategoryRepository;
+  products: ProductRepository;
   publicAssetBaseUrl: string;
 }
 
@@ -76,6 +78,13 @@ function createUnconfiguredCatalogOptions(): CreateAppCatalogOptions {
       create: async () => unconfigured(),
       update: async () => unconfigured(),
       delete: async () => unconfigured(),
+    },
+    products: {
+      list: async () => unconfigured(),
+      findById: async () => unconfigured(),
+      create: async () => unconfigured(),
+      update: async () => unconfigured(),
+      softDelete: async () => unconfigured(),
     },
     publicAssetBaseUrl: "http://localhost:9000/ecommerce",
   };
