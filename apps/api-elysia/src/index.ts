@@ -7,6 +7,7 @@ import {
 import { createProductCache, RedisCacheStore } from "./cache/product-cache";
 import { MySqlCategoryRepository } from "./catalog/category-repository";
 import { MySqlProductRepository } from "./catalog/product-repository";
+import { MySqlCartRepository } from "./commerce/cart-repository";
 import { ConfigValidationError, loadConfig } from "./config/env";
 import { createDb } from "./db";
 import { createReadinessResources } from "./health/readiness";
@@ -50,6 +51,7 @@ const tokenService = createAuthTokenService({
 const users = new MySqlUserRepository(db);
 const categories = new MySqlCategoryRepository(db);
 const products = new MySqlProductRepository(db);
+const carts = new MySqlCartRepository(db);
 const productCache = createProductCache({
   store: new RedisCacheStore(redis, logger),
 });
@@ -74,6 +76,9 @@ const app = createApp({
     productCache,
     mediaStorage: new BunS3MediaStorage(config.s3),
     publicAssetBaseUrl: config.s3.publicUrl,
+  },
+  commerce: {
+    carts,
   },
   rateLimit: {
     config: createRateLimitConfigFromAppConfig(config),
