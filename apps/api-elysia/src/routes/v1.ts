@@ -3,10 +3,12 @@ import type { ProductCache } from "../cache/product-cache";
 import type { CategoryRepository } from "../catalog/category-repository";
 import type { ProductRepository } from "../catalog/product-repository";
 import type { CartRepository } from "../commerce/cart-repository";
+import type { CouponRepository } from "../commerce/coupon-repository";
 import type { MediaStorage } from "../media/storage";
 import { type AuthRoutesDeps, createAuthRoutesPlugin } from "./auth";
 import { createCartRoutesPlugin } from "./cart";
 import { createCategoriesRoutesPlugin } from "./categories";
+import { createCouponsRoutesPlugin } from "./coupons";
 import { createProductsRoutesPlugin } from "./products";
 import { createUsersRoutesPlugin } from "./users";
 
@@ -16,6 +18,7 @@ export interface ApiV1Deps extends AuthRoutesDeps {
   categories: CategoryRepository;
   products: ProductRepository;
   carts: CartRepository;
+  coupons: CouponRepository;
   productCache?: ProductCache;
   mediaStorage?: MediaStorage;
   publicAssetBaseUrl: string;
@@ -71,6 +74,14 @@ export function createApiV1Plugin(deps: ApiV1Deps) {
     )
     .use(
       createCartRoutesPlugin({
+        carts: deps.carts,
+        users: deps.users,
+        jwt: deps.jwt,
+      }),
+    )
+    .use(
+      createCouponsRoutesPlugin({
+        coupons: deps.coupons,
         carts: deps.carts,
         users: deps.users,
         jwt: deps.jwt,

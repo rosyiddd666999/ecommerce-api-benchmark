@@ -11,6 +11,7 @@ import {
 import { MemoryCategoryRepository } from "../../src/catalog/category-repository";
 import { MemoryProductRepository } from "../../src/catalog/product-repository";
 import { MemoryCartRepository } from "../../src/commerce/cart-repository";
+import { MemoryCouponRepository } from "../../src/commerce/coupon-repository";
 import type { CreateLoggerOptions } from "../../src/logging/logger";
 import { createLogger } from "../../src/logging/logger";
 import { MemoryMediaStorage } from "../../src/media/storage";
@@ -37,6 +38,7 @@ export function createTestAppBundle(options: CreateTestAppBundleOptions = {}) {
   );
   products = new MemoryProductRepository(categories);
   const carts = new MemoryCartRepository(products);
+  const coupons = new MemoryCouponRepository();
   const cacheStore = new MemoryCacheStore(options.now);
   const productCache = createProductCache({ store: cacheStore });
   const mediaStorage = new MemoryMediaStorage(
@@ -99,6 +101,7 @@ export function createTestAppBundle(options: CreateTestAppBundleOptions = {}) {
     },
     commerce: {
       carts,
+      coupons,
     },
     rateLimit: options.rateLimitConfig
       ? {
@@ -114,6 +117,7 @@ export function createTestAppBundle(options: CreateTestAppBundleOptions = {}) {
     categories,
     products,
     carts,
+    coupons,
     productCache,
     cacheStore,
     mediaStorage,
