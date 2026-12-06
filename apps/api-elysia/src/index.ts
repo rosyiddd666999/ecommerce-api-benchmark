@@ -4,6 +4,7 @@ import {
   createAuthTokenService,
   MySqlRefreshTokenStore,
 } from "./auth/token-service";
+import { createProductCache, RedisCacheStore } from "./cache/product-cache";
 import { MySqlCategoryRepository } from "./catalog/category-repository";
 import { MySqlProductRepository } from "./catalog/product-repository";
 import { ConfigValidationError, loadConfig } from "./config/env";
@@ -31,7 +32,7 @@ try {
 const logger = createLogger({ level: config.logLevel });
 const { probes, close } = createReadinessResources(config);
 const { db, pool } = createDb(config.database.url, config.database.poolSize);
-const rateLimitRedis = createRedisClient({
+const redis = createRedisClient({
   url: config.redis.url,
   password: config.redis.password,
 });
@@ -48,6 +49,9 @@ const tokenService = createAuthTokenService({
 const users = new MySqlUserRepository(db);
 const categories = new MySqlCategoryRepository(db);
 const products = new MySqlProductRepository(db);
+const productCache = createProductCache({
+  store: new RedisCacheStore(redis, logger),
+});
 
 const app = createApp({
   allowedOrigins: config.allowedOrigins,
@@ -66,11 +70,12 @@ const app = createApp({
   catalog: {
     categories,
     products,
+    productCache,
     publicAssetBaseUrl: config.s3.publicUrl,
   },
   rateLimit: {
     config: createRateLimitConfigFromAppConfig(config),
-    store: new RedisRateLimitStore(rateLimitRedis),
+    store: new RedisRateLimitStore(redis),
   },
   readinessProbes: probes,
 }).listen(config.port);
@@ -78,7 +83,7 @@ const app = createApp({
 const shutdown = async () => {
   logger.info("Shutting down API server");
   await app.stop();
-  await Promise.allSettled([close(), rateLimitRedis.quit(), pool.end()]);
+  await Promise.allSettled([close(), redis.quit(), pool.end()]);
   process.exit(0);
 };
 

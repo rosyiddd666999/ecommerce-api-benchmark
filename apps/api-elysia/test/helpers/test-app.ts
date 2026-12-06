@@ -4,6 +4,10 @@ import {
   createAuthTokenService,
   MemoryRefreshTokenStore,
 } from "../../src/auth/token-service";
+import {
+  createProductCache,
+  MemoryCacheStore,
+} from "../../src/cache/product-cache";
 import { MemoryCategoryRepository } from "../../src/catalog/category-repository";
 import { MemoryProductRepository } from "../../src/catalog/product-repository";
 import type { CreateLoggerOptions } from "../../src/logging/logger";
@@ -30,6 +34,8 @@ export function createTestAppBundle(options: CreateTestAppBundleOptions = {}) {
     products.hasProductsInCategory(categoryId),
   );
   products = new MemoryProductRepository(categories);
+  const cacheStore = new MemoryCacheStore(options.now);
+  const productCache = createProductCache({ store: cacheStore });
   const rateLimitStore = new MemoryRateLimitStore(options.now);
 
   const users: MemoryUserRepository = Object.assign(baseUsers, {
@@ -81,6 +87,7 @@ export function createTestAppBundle(options: CreateTestAppBundleOptions = {}) {
     catalog: {
       categories,
       products,
+      productCache,
       publicAssetBaseUrl: "http://localhost:9000/ecommerce",
     },
     rateLimit: options.rateLimitConfig
@@ -96,6 +103,8 @@ export function createTestAppBundle(options: CreateTestAppBundleOptions = {}) {
     users,
     categories,
     products,
+    productCache,
+    cacheStore,
     jwt,
     tokenService,
     tokenStore,

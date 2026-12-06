@@ -1,9 +1,11 @@
 import { Elysia, t } from "elysia";
 import { createAuthGuards, extractBearerToken } from "../auth/guards";
 import type { JwtService } from "../auth/jwt";
+import type { ProductCache } from "../cache/product-cache";
 import {
   ALLOWED_PRODUCT_SORTS,
   buildPaginationMeta,
+  type ProductListQuery,
   type ProductRepository,
   type ProductSort,
   toPublicProduct,
@@ -13,6 +15,7 @@ import type { UserRepository } from "../users/repository";
 
 export interface ProductsRoutesDeps {
   products: ProductRepository;
+  productCache?: ProductCache;
   users: UserRepository;
   jwt: JwtService;
   publicAssetBaseUrl: string;
@@ -125,7 +128,7 @@ export function createProductsRoutesPlugin(deps: ProductsRoutesDeps) {
           });
         }
 
-        const { items, total } = await deps.products.list({
+        const listQuery: ProductListQuery = {
           page,
           limit,
           sort,
@@ -133,14 +136,23 @@ export function createProductsRoutesPlugin(deps: ProductsRoutesDeps) {
           minPrice: query.min_price,
           maxPrice: query.max_price,
           q: query.q,
-        });
+        };
 
-        return {
+        const cached = await deps.productCache?.getList(listQuery);
+        if (cached) {
+          return cached;
+        }
+
+        const { items, total } = await deps.products.list(listQuery);
+        const payload = {
           data: items.map((item) =>
             toPublicProduct(item, deps.publicAssetBaseUrl),
           ),
           meta: buildPaginationMeta(page, limit, total),
         };
+
+        await deps.productCache?.setList(listQuery, payload);
+        return payload;
       },
       {
         query: t.Object({
@@ -171,14 +183,28 @@ export function createProductsRoutesPlugin(deps: ProductsRoutesDeps) {
       async ({ params, request }) => {
         assertInteger(params.id, "params.id", 1);
         const includeInactive = await isAdminCaller(request, deps);
+
+        if (!includeInactive) {
+          const cached = await deps.productCache?.getDetail(params.id);
+          if (cached) {
+            return { data: cached };
+          }
+        }
+
         const product = await deps.products.findById(params.id, {
           includeInactive,
         });
         if (!product) {
           throw new NotFoundAppError("Product not found");
         }
+
+        const publicProduct = toPublicProduct(product, deps.publicAssetBaseUrl);
+        if (publicProduct.active) {
+          await deps.productCache?.setDetail(publicProduct);
+        }
+
         return {
-          data: toPublicProduct(product, deps.publicAssetBaseUrl),
+          data: publicProduct,
         };
       },
       {

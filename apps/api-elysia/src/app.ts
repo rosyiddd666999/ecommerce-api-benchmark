@@ -3,6 +3,7 @@ import type { RefreshCookieConfig } from "./auth/cookies";
 import { extractBearerToken } from "./auth/guards";
 import type { JwtService } from "./auth/jwt";
 import type { AuthTokenService } from "./auth/token-service";
+import type { ProductCache } from "./cache/product-cache";
 import type { CategoryRepository } from "./catalog/category-repository";
 import type { ProductRepository } from "./catalog/product-repository";
 import { ServiceUnavailableError } from "./errors/app-error";
@@ -48,6 +49,7 @@ export interface CreateAppAuthOptions {
 export interface CreateAppCatalogOptions {
   categories: CategoryRepository;
   products: ProductRepository;
+  productCache?: ProductCache;
   publicAssetBaseUrl: string;
 }
 
