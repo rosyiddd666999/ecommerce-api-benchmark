@@ -14,7 +14,11 @@ try {
 }
 
 const { probes, close } = createReadinessResources(config);
-const app = createApp({ readinessProbes: probes }).listen(config.port);
+const app = createApp({
+  allowedOrigins: config.allowedOrigins,
+  trustProxy: config.trustProxy,
+  readinessProbes: probes,
+}).listen(config.port);
 
 const shutdown = async () => {
   await app.stop();

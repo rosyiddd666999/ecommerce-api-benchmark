@@ -1,56 +1,33 @@
 import { Elysia } from "elysia";
-import { type ReadinessProbes, runReadinessChecks } from "./health/readiness";
-
-const APP_VERSION = "0.1.0";
+import { createHealthPlugin } from "./health/plugin";
+import type { ReadinessProbes } from "./health/readiness";
+import { createSecurityPlugin } from "./plugins/security";
+import { createApiV1Plugin } from "./routes/v1";
 
 export interface CreateAppOptions {
+  allowedOrigins?: string[];
+  trustProxy?: boolean;
   readinessProbes?: ReadinessProbes;
   readinessTimeoutMs?: number;
 }
 
+const DEFAULT_ALLOWED_ORIGINS = ["http://localhost:3001"];
+
 /**
- * Create the Elysia application instance without binding a network port.
+ * Create the Elysia application composition root without binding a network port.
  */
 export function createApp(options: CreateAppOptions = {}) {
+  const allowedOrigins = options.allowedOrigins ?? DEFAULT_ALLOWED_ORIGINS;
+
   return new Elysia({ name: "niche-ecommerce-api" })
-    .get("/health", () => ({
-      status: "ok",
-      uptime_seconds: Math.floor(process.uptime()),
-      version: APP_VERSION,
-    }))
-    .get("/ready", async ({ set }) => {
-      if (!options.readinessProbes) {
-        set.status = 503;
-        return {
-          status: "error",
-          code: "SERVICE_UNAVAILABLE",
-          checks: {
-            mysql: "error",
-            redis: "error",
-            minio: "error",
-          },
-        };
-      }
-
-      const result = await runReadinessChecks(
-        options.readinessProbes,
-        options.readinessTimeoutMs,
-      );
-
-      if (!result.healthy) {
-        set.status = 503;
-        return {
-          status: "error",
-          code: "SERVICE_UNAVAILABLE",
-          checks: result.checks,
-        };
-      }
-
-      return {
-        status: "ok",
-        checks: result.checks,
-      };
-    });
+    .use(createSecurityPlugin({ allowedOrigins }))
+    .use(
+      createHealthPlugin({
+        readinessProbes: options.readinessProbes,
+        readinessTimeoutMs: options.readinessTimeoutMs,
+      }),
+    )
+    .use(createApiV1Plugin());
 }
 
 export type App = ReturnType<typeof createApp>;
