@@ -2,6 +2,11 @@ import { createApp } from "./app";
 import { ConfigValidationError, loadConfig } from "./config/env";
 import { createReadinessResources } from "./health/readiness";
 import { createLogger } from "./logging/logger";
+import {
+  createRateLimitConfigFromAppConfig,
+  RedisRateLimitStore,
+} from "./rate-limit/limiter";
+import { createRedisClient } from "./redis/client";
 
 let config: ReturnType<typeof loadConfig>;
 try {
@@ -16,17 +21,26 @@ try {
 
 const logger = createLogger({ level: config.logLevel });
 const { probes, close } = createReadinessResources(config);
+const rateLimitRedis = createRedisClient({
+  url: config.redis.url,
+  password: config.redis.password,
+});
+
 const app = createApp({
   allowedOrigins: config.allowedOrigins,
   trustProxy: config.trustProxy,
   logger,
+  rateLimit: {
+    config: createRateLimitConfigFromAppConfig(config),
+    store: new RedisRateLimitStore(rateLimitRedis),
+  },
   readinessProbes: probes,
 }).listen(config.port);
 
 const shutdown = async () => {
   logger.info("Shutting down API server");
   await app.stop();
-  await close();
+  await Promise.allSettled([close(), rateLimitRedis.quit()]);
   process.exit(0);
 };
 

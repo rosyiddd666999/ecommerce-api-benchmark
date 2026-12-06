@@ -10,14 +10,30 @@ import {
   createErrorHandlerPlugin,
   type ErrorHandlerPluginOptions,
 } from "./plugins/error-handler";
+import {
+  createRateLimitPlugin,
+  type RateLimitPluginOptions,
+} from "./plugins/rate-limit";
 import { createRequestLoggerPlugin } from "./plugins/request-logger";
 import { createSecurityPlugin } from "./plugins/security";
+import {
+  MemoryRateLimitStore,
+  type RateLimitConfig,
+  type RateLimitStore,
+} from "./rate-limit/limiter";
 import { createApiV1Plugin } from "./routes/v1";
+
+export interface CreateAppRateLimitOptions {
+  config: RateLimitConfig;
+  store: RateLimitStore;
+  resolveUserId?: RateLimitPluginOptions["resolveUserId"];
+}
 
 export interface CreateAppOptions {
   allowedOrigins?: string[];
   trustProxy?: boolean;
   logger?: AppLogger;
+  rateLimit?: CreateAppRateLimitOptions;
   readinessProbes?: ReadinessProbes;
   readinessTimeoutMs?: number;
   onUnexpectedError?: ErrorHandlerPluginOptions["onUnexpectedError"];
@@ -41,6 +57,15 @@ export function createApp(options: CreateAppOptions = {}) {
       options.onUnexpectedError?.(error, requestId);
     };
 
+  const rateLimit = options.rateLimit ?? {
+    config: {
+      enabled: false,
+      windowSeconds: 60,
+      limits: { auth: 10, orders: 30, products: 120, api: 300 },
+    },
+    store: new MemoryRateLimitStore(),
+  };
+
   return new Elysia({ name: "niche-ecommerce-api" })
     .use(
       createRequestLoggerPlugin({
@@ -52,6 +77,14 @@ export function createApp(options: CreateAppOptions = {}) {
     .use(
       createErrorHandlerPlugin({
         onUnexpectedError: handleUnexpectedError,
+      }),
+    )
+    .use(
+      createRateLimitPlugin({
+        config: rateLimit.config,
+        store: rateLimit.store,
+        trustProxy: options.trustProxy,
+        resolveUserId: rateLimit.resolveUserId,
       }),
     )
     .use(
