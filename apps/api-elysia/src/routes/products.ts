@@ -10,12 +10,22 @@ import {
   type ProductSort,
   toPublicProduct,
 } from "../catalog/product-repository";
-import { NotFoundAppError, ValidationAppError } from "../errors/app-error";
+import {
+  NotFoundAppError,
+  ServiceUnavailableError,
+  ValidationAppError,
+} from "../errors/app-error";
+import {
+  buildProductImageObjectKey,
+  type MediaStorage,
+  PRESIGN_EXPIRES_IN_SECONDS,
+} from "../media/storage";
 import type { UserRepository } from "../users/repository";
 
 export interface ProductsRoutesDeps {
   products: ProductRepository;
   productCache?: ProductCache;
+  mediaStorage?: MediaStorage;
   users: UserRepository;
   jwt: JwtService;
   publicAssetBaseUrl: string;
@@ -387,6 +397,74 @@ export function createProductsRoutesPlugin(deps: ProductsRoutesDeps) {
         detail: {
           tags: ["Products"],
           summary: "Soft-delete (deactivate) a product (admin)",
+          security: [{ bearerAuth: [] }],
+        },
+      },
+    )
+    .post(
+      "/:id/images/presign",
+      async ({ params, body }) => {
+        assertInteger(params.id, "params.id", 1);
+        if (!deps.mediaStorage) {
+          throw new ServiceUnavailableError(
+            "Media storage service is not configured",
+          );
+        }
+
+        const existing = await deps.products.findById(params.id, {
+          includeInactive: true,
+        });
+        if (!existing) {
+          throw new NotFoundAppError("Product not found");
+        }
+
+        const objectKey = buildProductImageObjectKey(
+          params.id,
+          body.content_type,
+          body.file_name,
+        );
+        const uploadUrl = await deps.mediaStorage.presignPutObject({
+          objectKey,
+          contentType: body.content_type,
+          expiresInSeconds: PRESIGN_EXPIRES_IN_SECONDS,
+        });
+
+        return {
+          data: {
+            upload_url: uploadUrl,
+            object_key: objectKey,
+            expires_in: PRESIGN_EXPIRES_IN_SECONDS,
+            method: "PUT" as const,
+          },
+        };
+      },
+      {
+        params: PositiveIntIdParam,
+        body: t.Object(
+          {
+            content_type: t.Union([
+              t.Literal("image/jpeg"),
+              t.Literal("image/png"),
+              t.Literal("image/webp"),
+            ]),
+            file_name: t.String({ minLength: 1, maxLength: 255 }),
+          },
+          { additionalProperties: false },
+        ),
+        response: {
+          200: t.Object({
+            data: t.Object({
+              upload_url: t.String(),
+              object_key: t.String(),
+              expires_in: t.Number(),
+              method: t.Literal("PUT"),
+            }),
+          }),
+        },
+        detail: {
+          tags: ["Products"],
+          summary:
+            "Generate a presigned PUT URL for uploading product image (admin)",
           security: [{ bearerAuth: [] }],
         },
       },

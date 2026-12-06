@@ -9,11 +9,9 @@ import type { ProductRepository } from "./catalog/product-repository";
 import { ServiceUnavailableError } from "./errors/app-error";
 import { createHealthPlugin } from "./health/plugin";
 import type { ReadinessProbes } from "./health/readiness";
-import {
-  type AppLogger,
-  createLogger,
-  sanitizeErrorForLog,
-} from "./logging/logger";
+import type { AppLogger } from "./logging/logger";
+import { createLogger, sanitizeErrorForLog } from "./logging/logger";
+import type { MediaStorage } from "./media/storage";
 import {
   createErrorHandlerPlugin,
   type ErrorHandlerPluginOptions,
@@ -50,6 +48,7 @@ export interface CreateAppCatalogOptions {
   categories: CategoryRepository;
   products: ProductRepository;
   productCache?: ProductCache;
+  mediaStorage?: MediaStorage;
   publicAssetBaseUrl: string;
 }
 

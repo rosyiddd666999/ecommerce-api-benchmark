@@ -11,6 +11,7 @@ import { ConfigValidationError, loadConfig } from "./config/env";
 import { createDb } from "./db";
 import { createReadinessResources } from "./health/readiness";
 import { createLogger } from "./logging/logger";
+import { BunS3MediaStorage } from "./media/storage";
 import {
   createRateLimitConfigFromAppConfig,
   RedisRateLimitStore,
@@ -71,6 +72,7 @@ const app = createApp({
     categories,
     products,
     productCache,
+    mediaStorage: new BunS3MediaStorage(config.s3),
     publicAssetBaseUrl: config.s3.publicUrl,
   },
   rateLimit: {
