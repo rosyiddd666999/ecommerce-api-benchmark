@@ -1,6 +1,9 @@
 import { Elysia } from "elysia";
+import type { RefreshCookieConfig } from "./auth/cookies";
 import { extractBearerToken } from "./auth/guards";
 import type { JwtService } from "./auth/jwt";
+import type { AuthTokenService } from "./auth/token-service";
+import { ServiceUnavailableError } from "./errors/app-error";
 import { createHealthPlugin } from "./health/plugin";
 import type { ReadinessProbes } from "./health/readiness";
 import {
@@ -24,6 +27,7 @@ import {
   type RateLimitStore,
 } from "./rate-limit/limiter";
 import { createApiV1Plugin } from "./routes/v1";
+import type { UserRepository } from "./users/repository";
 
 export interface CreateAppRateLimitOptions {
   config: RateLimitConfig;
@@ -31,11 +35,19 @@ export interface CreateAppRateLimitOptions {
   resolveUserId?: RateLimitPluginOptions["resolveUserId"];
 }
 
+export interface CreateAppAuthOptions {
+  users: UserRepository;
+  jwt: JwtService;
+  tokenService: AuthTokenService;
+  cookie: RefreshCookieConfig;
+}
+
 export interface CreateAppOptions {
   allowedOrigins?: string[];
   trustProxy?: boolean;
   logger?: AppLogger;
   jwt?: JwtService;
+  auth?: CreateAppAuthOptions;
   rateLimit?: CreateAppRateLimitOptions;
   readinessProbes?: ReadinessProbes;
   readinessTimeoutMs?: number;
@@ -44,12 +56,47 @@ export interface CreateAppOptions {
 
 const DEFAULT_ALLOWED_ORIGINS = ["http://localhost:3001"];
 
+function createUnconfiguredAuthOptions(): CreateAppAuthOptions {
+  const unconfigured = (): never => {
+    throw new ServiceUnavailableError(
+      "Authentication service is not configured",
+    );
+  };
+
+  return {
+    users: {
+      createCustomer: async () => unconfigured(),
+      findByEmail: async () => unconfigured(),
+      findById: async () => unconfigured(),
+      updateProfile: async () => unconfigured(),
+    },
+    jwt: {
+      accessTtlSeconds: 900,
+      signAccessToken: async () => unconfigured(),
+      verifyAccessToken: async () => unconfigured(),
+    },
+    tokenService: {
+      refreshTtlSeconds: 7 * 24 * 60 * 60,
+      issueSessionTokens: async () => unconfigured(),
+      refreshSession: async () => unconfigured(),
+      revokeSession: async () => unconfigured(),
+      revokeAllUserSessions: async () => unconfigured(),
+    },
+    cookie: {
+      secure: false,
+      maxAgeSeconds: 7 * 24 * 60 * 60,
+    },
+  };
+}
+
 /**
  * Create the Elysia application composition root without binding a network port.
  */
 export function createApp(options: CreateAppOptions = {}) {
   const allowedOrigins = options.allowedOrigins ?? DEFAULT_ALLOWED_ORIGINS;
   const logger = options.logger ?? createLogger({ enabled: false });
+  const authDeps = options.auth ?? createUnconfiguredAuthOptions();
+  const jwtForRateLimit = options.jwt ?? options.auth?.jwt;
 
   const handleUnexpectedError: ErrorHandlerPluginOptions["onUnexpectedError"] =
     (error, requestId) => {
@@ -71,7 +118,7 @@ export function createApp(options: CreateAppOptions = {}) {
 
   const resolveUserId =
     rateLimit.resolveUserId ??
-    (options.jwt
+    (jwtForRateLimit
       ? async (ctx: unknown) => {
           const request = (ctx as { request?: Request }).request;
           if (!request) {
@@ -82,8 +129,8 @@ export function createApp(options: CreateAppOptions = {}) {
             return undefined;
           }
           try {
-            const claims = await options.jwt?.verifyAccessToken(token);
-            return claims?.userId;
+            const claims = await jwtForRateLimit.verifyAccessToken(token);
+            return claims.userId;
           } catch {
             return undefined;
           }
@@ -117,7 +164,12 @@ export function createApp(options: CreateAppOptions = {}) {
         readinessTimeoutMs: options.readinessTimeoutMs,
       }),
     )
-    .use(createApiV1Plugin());
+    .use(
+      createApiV1Plugin({
+        ...authDeps,
+        trustProxy: options.trustProxy ?? false,
+      }),
+    );
 }
 
 export type App = ReturnType<typeof createApp>;

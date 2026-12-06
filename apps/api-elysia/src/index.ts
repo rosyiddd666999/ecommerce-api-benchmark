@@ -1,5 +1,11 @@
 import { createApp } from "./app";
+import { createJwtService } from "./auth/jwt";
+import {
+  createAuthTokenService,
+  MySqlRefreshTokenStore,
+} from "./auth/token-service";
 import { ConfigValidationError, loadConfig } from "./config/env";
+import { createDb } from "./db";
 import { createReadinessResources } from "./health/readiness";
 import { createLogger } from "./logging/logger";
 import {
@@ -7,6 +13,7 @@ import {
   RedisRateLimitStore,
 } from "./rate-limit/limiter";
 import { createRedisClient } from "./redis/client";
+import { MySqlUserRepository } from "./users/repository";
 
 let config: ReturnType<typeof loadConfig>;
 try {
@@ -21,15 +28,37 @@ try {
 
 const logger = createLogger({ level: config.logLevel });
 const { probes, close } = createReadinessResources(config);
+const { db, pool } = createDb(config.database.url, config.database.poolSize);
 const rateLimitRedis = createRedisClient({
   url: config.redis.url,
   password: config.redis.password,
 });
 
+const jwt = createJwtService({
+  accessSecret: config.auth.jwtAccessSecret,
+  accessTtl: config.auth.jwtAccessTtl,
+});
+const tokenService = createAuthTokenService({
+  jwt,
+  store: new MySqlRefreshTokenStore(db),
+  refreshTtl: config.auth.jwtRefreshTtl,
+});
+const users = new MySqlUserRepository(db);
+
 const app = createApp({
   allowedOrigins: config.allowedOrigins,
   trustProxy: config.trustProxy,
   logger,
+  auth: {
+    users,
+    jwt,
+    tokenService,
+    cookie: {
+      secure: config.auth.cookieSecure,
+      domain: config.auth.cookieDomain || undefined,
+      maxAgeSeconds: tokenService.refreshTtlSeconds,
+    },
+  },
   rateLimit: {
     config: createRateLimitConfigFromAppConfig(config),
     store: new RedisRateLimitStore(rateLimitRedis),
@@ -40,7 +69,7 @@ const app = createApp({
 const shutdown = async () => {
   logger.info("Shutting down API server");
   await app.stop();
-  await Promise.allSettled([close(), rateLimitRedis.quit()]);
+  await Promise.allSettled([close(), rateLimitRedis.quit(), pool.end()]);
   process.exit(0);
 };
 
