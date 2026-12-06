@@ -7,6 +7,7 @@ import type { ProductCache } from "./cache/product-cache";
 import type { CategoryRepository } from "./catalog/category-repository";
 import type { ProductRepository } from "./catalog/product-repository";
 import type { CartRepository } from "./commerce/cart-repository";
+import type { CouponRepository } from "./commerce/coupon-repository";
 import { ServiceUnavailableError } from "./errors/app-error";
 import { createHealthPlugin } from "./health/plugin";
 import type { ReadinessProbes } from "./health/readiness";
@@ -55,6 +56,7 @@ export interface CreateAppCatalogOptions {
 
 export interface CreateAppCommerceOptions {
   carts: CartRepository;
+  coupons?: CouponRepository;
 }
 
 export interface CreateAppOptions {
@@ -73,6 +75,22 @@ export interface CreateAppOptions {
 
 const DEFAULT_ALLOWED_ORIGINS = ["http://localhost:3001"];
 
+function createUnconfiguredCouponRepository(): CouponRepository {
+  const unconfigured = (): never => {
+    throw new ServiceUnavailableError("Commerce service is not configured");
+  };
+
+  return {
+    list: async () => unconfigured(),
+    findById: async () => unconfigured(),
+    findByCode: async () => unconfigured(),
+    create: async () => unconfigured(),
+    update: async () => unconfigured(),
+    deactivate: async () => unconfigured(),
+    countRedemptions: async () => unconfigured(),
+  };
+}
+
 function createUnconfiguredCommerceOptions(): CreateAppCommerceOptions {
   const unconfigured = (): never => {
     throw new ServiceUnavailableError("Commerce service is not configured");
@@ -86,6 +104,7 @@ function createUnconfiguredCommerceOptions(): CreateAppCommerceOptions {
       removeItem: async () => unconfigured(),
       clearCart: async () => unconfigured(),
     },
+    coupons: createUnconfiguredCouponRepository(),
   };
 }
 
@@ -229,7 +248,8 @@ export function createApp(options: CreateAppOptions = {}) {
       createApiV1Plugin({
         ...authDeps,
         ...catalogDeps,
-        ...commerceDeps,
+        carts: commerceDeps.carts,
+        coupons: commerceDeps.coupons ?? createUnconfiguredCouponRepository(),
         trustProxy: options.trustProxy ?? false,
       }),
     )

@@ -8,6 +8,7 @@ import { createProductCache, RedisCacheStore } from "./cache/product-cache";
 import { MySqlCategoryRepository } from "./catalog/category-repository";
 import { MySqlProductRepository } from "./catalog/product-repository";
 import { MySqlCartRepository } from "./commerce/cart-repository";
+import { MySqlCouponRepository } from "./commerce/coupon-repository";
 import { ConfigValidationError, loadConfig } from "./config/env";
 import { createDb } from "./db";
 import { createReadinessResources } from "./health/readiness";
@@ -52,6 +53,7 @@ const users = new MySqlUserRepository(db);
 const categories = new MySqlCategoryRepository(db);
 const products = new MySqlProductRepository(db);
 const carts = new MySqlCartRepository(db);
+const coupons = new MySqlCouponRepository(db);
 const productCache = createProductCache({
   store: new RedisCacheStore(redis, logger),
 });
@@ -79,6 +81,7 @@ const app = createApp({
   },
   commerce: {
     carts,
+    coupons,
   },
   rateLimit: {
     config: createRateLimitConfigFromAppConfig(config),
