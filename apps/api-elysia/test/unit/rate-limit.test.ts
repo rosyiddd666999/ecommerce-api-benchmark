@@ -1,6 +1,9 @@
 import { describe, expect, it } from "bun:test";
+import { Elysia } from "elysia";
 import { createApp } from "../../src/app";
 import { loadConfig } from "../../src/config/env";
+import { createErrorHandlerPlugin } from "../../src/plugins/error-handler";
+import { createRateLimitPlugin } from "../../src/plugins/rate-limit";
 import {
   createRateLimitConfigFromAppConfig,
   MemoryRateLimitStore,
@@ -173,16 +176,18 @@ describe("Tiered rate limiter middleware", () => {
       }),
     );
 
-    const app = createApp({
-      rateLimit: {
-        config: rateLimitConfig,
-        store,
-        resolveUserId: (ctx) => {
-          const req = (ctx as { request: Request }).request;
-          return req.headers.get("x-test-user") ?? undefined;
-        },
-      },
-    })
+    const app = new Elysia()
+      .use(createErrorHandlerPlugin())
+      .use(
+        createRateLimitPlugin({
+          config: rateLimitConfig,
+          store,
+          resolveUserId: (ctx) => {
+            const req = (ctx as { request: Request }).request;
+            return req.headers.get("x-test-user") ?? undefined;
+          },
+        }),
+      )
       .post("/api/v1/orders", () => ({ data: { id: 1 } }))
       .post("/api/v1/cart/items", () => ({ data: { ok: true } }));
 
@@ -222,17 +227,20 @@ describe("Tiered rate limiter middleware", () => {
     expect(orderUser1AfterReset.status).toBe(200);
 
     // Disabled flag bypasses rate limiting entirely
-    const disabledApp = createApp({
-      rateLimit: {
-        config: createRateLimitConfigFromAppConfig(
-          createTestConfig({
-            RATE_LIMIT_ENABLED: "false",
-            RATE_LIMIT_ORDERS_MAX: "1",
-          }),
-        ),
-        store,
-      },
-    }).post("/api/v1/orders", () => ({ data: { id: 2 } }));
+    const disabledApp = new Elysia()
+      .use(createErrorHandlerPlugin())
+      .use(
+        createRateLimitPlugin({
+          config: createRateLimitConfigFromAppConfig(
+            createTestConfig({
+              RATE_LIMIT_ENABLED: "false",
+              RATE_LIMIT_ORDERS_MAX: "1",
+            }),
+          ),
+          store,
+        }),
+      )
+      .post("/api/v1/orders", () => ({ data: { id: 2 } }));
 
     const bypass1 = await disabledApp.handle(
       new Request("http://localhost/api/v1/orders", { method: "POST" }),

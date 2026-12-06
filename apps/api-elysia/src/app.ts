@@ -8,6 +8,7 @@ import type { CategoryRepository } from "./catalog/category-repository";
 import type { ProductRepository } from "./catalog/product-repository";
 import type { CartRepository } from "./commerce/cart-repository";
 import type { CouponRepository } from "./commerce/coupon-repository";
+import type { OrderRepository } from "./commerce/order-repository";
 import { ServiceUnavailableError } from "./errors/app-error";
 import { createHealthPlugin } from "./health/plugin";
 import type { ReadinessProbes } from "./health/readiness";
@@ -57,6 +58,8 @@ export interface CreateAppCatalogOptions {
 export interface CreateAppCommerceOptions {
   carts: CartRepository;
   coupons?: CouponRepository;
+  orders?: OrderRepository;
+  shippingFlatIdr?: number;
 }
 
 export interface CreateAppOptions {
@@ -91,6 +94,18 @@ function createUnconfiguredCouponRepository(): CouponRepository {
   };
 }
 
+function createUnconfiguredOrderRepository(): OrderRepository {
+  const unconfigured = (): never => {
+    throw new ServiceUnavailableError("Commerce service is not configured");
+  };
+
+  return {
+    checkout: async () => unconfigured(),
+    listByUser: async () => unconfigured(),
+    findByIdForViewer: async () => unconfigured(),
+  };
+}
+
 function createUnconfiguredCommerceOptions(): CreateAppCommerceOptions {
   const unconfigured = (): never => {
     throw new ServiceUnavailableError("Commerce service is not configured");
@@ -105,6 +120,8 @@ function createUnconfiguredCommerceOptions(): CreateAppCommerceOptions {
       clearCart: async () => unconfigured(),
     },
     coupons: createUnconfiguredCouponRepository(),
+    orders: createUnconfiguredOrderRepository(),
+    shippingFlatIdr: 15_000,
   };
 }
 
@@ -250,6 +267,8 @@ export function createApp(options: CreateAppOptions = {}) {
         ...catalogDeps,
         carts: commerceDeps.carts,
         coupons: commerceDeps.coupons ?? createUnconfiguredCouponRepository(),
+        orders: commerceDeps.orders ?? createUnconfiguredOrderRepository(),
+        shippingFlatIdr: commerceDeps.shippingFlatIdr ?? 15_000,
         trustProxy: options.trustProxy ?? false,
       }),
     )
