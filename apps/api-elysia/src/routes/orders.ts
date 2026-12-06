@@ -120,7 +120,10 @@ export function createOrdersRoutesPlugin(deps: OrdersRoutesDeps) {
     userLookup: deps.users,
   });
 
-  return new Elysia({ name: "orders-routes", prefix: "/orders" })
+  const customerRoutes = new Elysia({
+    name: "orders-customer-routes",
+    prefix: "/orders",
+  })
     .use(guards.requireAuth())
     .post(
       "/",
@@ -339,5 +342,74 @@ export function createOrdersRoutesPlugin(deps: OrdersRoutesDeps) {
           security: [{ bearerAuth: [] }],
         },
       },
+    )
+    .post(
+      "/:id/cancel",
+      async ({ auth, params }) => {
+        assertPositiveInt(params.id, "params.id");
+        const result = await deps.orders.cancelOrder(params.id, {
+          userId: auth.userId,
+          role: auth.role,
+        });
+
+        await Promise.all(
+          result.touchedProductIds.map((productId) =>
+            deps.productCache?.invalidateProduct(productId),
+          ),
+        );
+
+        return { data: toPublicOrder(result.order) };
+      },
+      {
+        params: PositiveIntIdParam,
+        response: {
+          200: t.Object({
+            data: OrderSchema,
+          }),
+        },
+        detail: {
+          tags: ["Orders"],
+          summary: "Cancel a pending order and restore product stock",
+          security: [{ bearerAuth: [] }],
+        },
+      },
     );
+
+  const adminRoutes = new Elysia({
+    name: "orders-admin-routes",
+    prefix: "/orders",
+  })
+    .use(guards.requireRole("admin"))
+    .patch(
+      "/:id/status",
+      async ({ params, body }) => {
+        assertPositiveInt(params.id, "params.id");
+        const updated = await deps.orders.advanceStatus(params.id, body.status);
+        return { data: toPublicOrder(updated) };
+      },
+      {
+        params: PositiveIntIdParam,
+        body: t.Object(
+          {
+            status: OrderStatusSchema,
+          },
+          { additionalProperties: false },
+        ),
+        response: {
+          200: t.Object({
+            data: OrderSchema,
+          }),
+        },
+        detail: {
+          tags: ["Orders"],
+          summary:
+            "Advance paid order status (paid -> processing -> shipped -> delivered) (admin)",
+          security: [{ bearerAuth: [] }],
+        },
+      },
+    );
+
+  return new Elysia({ name: "orders-routes" })
+    .use(customerRoutes)
+    .use(adminRoutes);
 }

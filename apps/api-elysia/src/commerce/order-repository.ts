@@ -23,6 +23,7 @@ import {
   IdempotencyConflictError,
   InsufficientStockError,
   NotFoundAppError,
+  UnprocessableError,
   ValidationAppError,
 } from "../errors/app-error";
 import type { UserRepository } from "../users/repository";
@@ -156,10 +157,28 @@ export interface OrderCheckoutResult {
   replayed: boolean;
 }
 
+export const ALLOWED_ADMIN_STATUS_TRANSITIONS: Partial<
+  Record<OrderStatus, OrderStatus>
+> = {
+  paid: "processing",
+  processing: "shipped",
+  shipped: "delivered",
+};
+
+export interface OrderMutationResult {
+  order: OrderRecord;
+  touchedProductIds: number[];
+}
+
 export interface OrderRepository {
   checkout(input: CheckoutOrderInput): Promise<OrderCheckoutResult>;
   attachPaymentSession(orderId: number, sessionId: string): Promise<void>;
   compensateFailedPaymentInit(orderId: number): Promise<number[]>;
+  cancelOrder(
+    orderId: number,
+    actor: { userId: number; role: UserRole },
+  ): Promise<OrderMutationResult>;
+  advanceStatus(orderId: number, nextStatus: OrderStatus): Promise<OrderRecord>;
   listByUser(
     userId: number,
     query: OrderListQuery,
@@ -754,6 +773,55 @@ export class MySqlOrderRepository implements OrderRepository {
       .where(eq(orders.id, orderId));
   }
 
+  private async restoreOrderStockTx(
+    tx: Pick<Database, "select" | "update">,
+    orderId: number,
+  ): Promise<number[]> {
+    const items = await tx
+      .select({
+        productId: orderItems.productId,
+        quantity: orderItems.quantity,
+      })
+      .from(orderItems)
+      .where(eq(orderItems.orderId, orderId));
+
+    const qtyByProductId = new Map<number, number>();
+    for (const item of items) {
+      if (item.productId !== null) {
+        qtyByProductId.set(
+          item.productId,
+          (qtyByProductId.get(item.productId) ?? 0) + item.quantity,
+        );
+      }
+    }
+
+    const sortedProductIds = Array.from(qtyByProductId.keys()).sort(
+      (a, b) => a - b,
+    );
+
+    if (sortedProductIds.length > 0) {
+      await tx
+        .select({ id: products.id })
+        .from(products)
+        .where(inArray(products.id, sortedProductIds))
+        .orderBy(products.id)
+        .for("update");
+
+      for (const productId of sortedProductIds) {
+        const restoreQty = qtyByProductId.get(productId) ?? 0;
+        await tx
+          .update(products)
+          .set({
+            quantity: sql`${products.quantity} + ${restoreQty}`,
+            sold: sql`GREATEST(0, CAST(${products.sold} AS SIGNED) - ${restoreQty})`,
+          })
+          .where(eq(products.id, productId));
+      }
+    }
+
+    return sortedProductIds;
+  }
+
   async compensateFailedPaymentInit(orderId: number): Promise<number[]> {
     return this.db.transaction(async (tx) => {
       const [orderRow] = await tx
@@ -772,47 +840,7 @@ export class MySqlOrderRepository implements OrderRepository {
         return [];
       }
 
-      const items = await tx
-        .select({
-          productId: orderItems.productId,
-          quantity: orderItems.quantity,
-        })
-        .from(orderItems)
-        .where(eq(orderItems.orderId, orderId));
-
-      const qtyByProductId = new Map<number, number>();
-      for (const item of items) {
-        if (item.productId !== null) {
-          qtyByProductId.set(
-            item.productId,
-            (qtyByProductId.get(item.productId) ?? 0) + item.quantity,
-          );
-        }
-      }
-
-      const sortedProductIds = Array.from(qtyByProductId.keys()).sort(
-        (a, b) => a - b,
-      );
-
-      if (sortedProductIds.length > 0) {
-        await tx
-          .select({ id: products.id })
-          .from(products)
-          .where(inArray(products.id, sortedProductIds))
-          .orderBy(products.id)
-          .for("update");
-
-        for (const productId of sortedProductIds) {
-          const restoreQty = qtyByProductId.get(productId) ?? 0;
-          await tx
-            .update(products)
-            .set({
-              quantity: sql`${products.quantity} + ${restoreQty}`,
-              sold: sql`GREATEST(0, CAST(${products.sold} AS SIGNED) - ${restoreQty})`,
-            })
-            .where(eq(products.id, productId));
-        }
-      }
+      const sortedProductIds = await this.restoreOrderStockTx(tx, orderId);
 
       await tx
         .update(orders)
@@ -835,6 +863,131 @@ export class MySqlOrderRepository implements OrderRepository {
 
       return sortedProductIds;
     });
+  }
+
+  async cancelOrder(
+    orderId: number,
+    actor: { userId: number; role: UserRole },
+  ): Promise<OrderMutationResult> {
+    const touchedProductIds = await this.db.transaction(async (tx) => {
+      const [orderRow] = await tx
+        .select({
+          id: orders.id,
+          userId: orders.userId,
+          status: orders.status,
+          total: orders.total,
+        })
+        .from(orders)
+        .where(eq(orders.id, orderId))
+        .limit(1)
+        .for("update");
+
+      if (!orderRow) {
+        throw new NotFoundAppError("Order not found");
+      }
+
+      if (actor.role !== "admin" && orderRow.userId !== actor.userId) {
+        throw new NotFoundAppError("Order not found");
+      }
+
+      if (orderRow.status !== "pending") {
+        throw new UnprocessableError(
+          `Only pending orders can be cancelled (current status: '${orderRow.status}')`,
+        );
+      }
+
+      const restoredProductIds = await this.restoreOrderStockTx(tx, orderId);
+
+      await tx
+        .update(orders)
+        .set({
+          status: "cancelled",
+          cancelledAt: new Date(),
+        })
+        .where(eq(orders.id, orderId));
+
+      await insertOutboxEvent(tx, {
+        topic: "email.order_cancelled",
+        payload: {
+          order_id: orderId,
+          user_id: orderRow.userId,
+          total: orderRow.total,
+          reason:
+            actor.role === "admin" ? "admin_cancelled" : "customer_cancelled",
+        },
+      });
+
+      return restoredProductIds;
+    });
+
+    const [updatedRow] = await this.db
+      .select()
+      .from(orders)
+      .where(eq(orders.id, orderId))
+      .limit(1);
+    if (!updatedRow) {
+      throw new NotFoundAppError("Order not found");
+    }
+
+    const hydrated = await this.hydrateOrders([updatedRow]);
+    const order = hydrated[0];
+    if (!order) {
+      throw new NotFoundAppError("Order not found");
+    }
+
+    return { order, touchedProductIds };
+  }
+
+  async advanceStatus(
+    orderId: number,
+    nextStatus: OrderStatus,
+  ): Promise<OrderRecord> {
+    await this.db.transaction(async (tx) => {
+      const [orderRow] = await tx
+        .select({
+          id: orders.id,
+          status: orders.status,
+        })
+        .from(orders)
+        .where(eq(orders.id, orderId))
+        .limit(1)
+        .for("update");
+
+      if (!orderRow) {
+        throw new NotFoundAppError("Order not found");
+      }
+
+      const expectedNext = ALLOWED_ADMIN_STATUS_TRANSITIONS[orderRow.status];
+      if (expectedNext !== nextStatus) {
+        throw new UnprocessableError(
+          `Cannot transition order from '${orderRow.status}' to '${nextStatus}'`,
+        );
+      }
+
+      await tx
+        .update(orders)
+        .set({
+          status: nextStatus,
+          ...(nextStatus === "delivered" ? { deliveredAt: new Date() } : {}),
+        })
+        .where(eq(orders.id, orderId));
+    });
+
+    const [updatedRow] = await this.db
+      .select()
+      .from(orders)
+      .where(eq(orders.id, orderId))
+      .limit(1);
+    if (!updatedRow) {
+      throw new NotFoundAppError("Order not found");
+    }
+
+    const hydrated = await this.hydrateOrders([updatedRow]);
+    const order = hydrated[0];
+    if (!order) {
+      throw new NotFoundAppError("Order not found");
+    }
+    return order;
   }
 
   async listByUser(
@@ -1141,14 +1294,9 @@ export class MemoryOrderRepository implements OrderRepository {
     });
   }
 
-  async compensateFailedPaymentInit(orderId: number): Promise<number[]> {
-    const existing = this.ordersById.get(orderId);
-    if (existing?.status !== "pending") {
-      return [];
-    }
-
+  private restoreMemoryOrderStock(order: OrderRecord): number[] {
     const qtyByProductId = new Map<number, number>();
-    for (const item of existing.items) {
+    for (const item of order.items) {
       if (item.productId !== null) {
         qtyByProductId.set(
           item.productId,
@@ -1164,6 +1312,17 @@ export class MemoryOrderRepository implements OrderRepository {
       const restoreQty = qtyByProductId.get(productId) ?? 0;
       this.deps.products.adjustStockAndSold(productId, restoreQty, -restoreQty);
     }
+
+    return sortedProductIds;
+  }
+
+  async compensateFailedPaymentInit(orderId: number): Promise<number[]> {
+    const existing = this.ordersById.get(orderId);
+    if (existing?.status !== "pending") {
+      return [];
+    }
+
+    const sortedProductIds = this.restoreMemoryOrderStock(existing);
 
     this.ordersById.set(orderId, {
       ...existing,
@@ -1183,6 +1342,72 @@ export class MemoryOrderRepository implements OrderRepository {
     });
 
     return sortedProductIds;
+  }
+
+  async cancelOrder(
+    orderId: number,
+    actor: { userId: number; role: UserRole },
+  ): Promise<OrderMutationResult> {
+    const existing = this.ordersById.get(orderId);
+    if (!existing) {
+      throw new NotFoundAppError("Order not found");
+    }
+
+    if (actor.role !== "admin" && existing.userId !== actor.userId) {
+      throw new NotFoundAppError("Order not found");
+    }
+
+    if (existing.status !== "pending") {
+      throw new UnprocessableError(
+        `Only pending orders can be cancelled (current status: '${existing.status}')`,
+      );
+    }
+
+    const touchedProductIds = this.restoreMemoryOrderStock(existing);
+    const updated: OrderRecord = {
+      ...existing,
+      status: "cancelled",
+      cancelledAt: new Date(),
+    };
+    this.ordersById.set(orderId, updated);
+
+    this.deps.outbox?.record({
+      topic: "email.order_cancelled",
+      payload: {
+        order_id: orderId,
+        user_id: existing.userId,
+        total: existing.total,
+        reason:
+          actor.role === "admin" ? "admin_cancelled" : "customer_cancelled",
+      },
+    });
+
+    return { order: updated, touchedProductIds };
+  }
+
+  async advanceStatus(
+    orderId: number,
+    nextStatus: OrderStatus,
+  ): Promise<OrderRecord> {
+    const existing = this.ordersById.get(orderId);
+    if (!existing) {
+      throw new NotFoundAppError("Order not found");
+    }
+
+    const expectedNext = ALLOWED_ADMIN_STATUS_TRANSITIONS[existing.status];
+    if (expectedNext !== nextStatus) {
+      throw new UnprocessableError(
+        `Cannot transition order from '${existing.status}' to '${nextStatus}'`,
+      );
+    }
+
+    const updated: OrderRecord = {
+      ...existing,
+      status: nextStatus,
+      ...(nextStatus === "delivered" ? { deliveredAt: new Date() } : {}),
+    };
+    this.ordersById.set(orderId, updated);
+    return updated;
   }
 
   async listByUser(
