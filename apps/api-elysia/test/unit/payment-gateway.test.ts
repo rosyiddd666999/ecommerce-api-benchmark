@@ -104,6 +104,11 @@ describe("PaymentGateway adapter & compensation (unit)", () => {
       createCheckoutSession: async () => {
         throw new Error("Stripe API timeout");
       },
+      buildCheckoutMetadata: (orderId, sessionId) => ({
+        provider: "stripe",
+        session_id: sessionId ?? "",
+        checkout_url: `https://checkout.stripe.com/pay/${orderId}`,
+      }),
     };
 
     const bundle = createTestAppBundle({ paymentGateway: failingGateway });
@@ -139,7 +144,7 @@ describe("PaymentGateway adapter & compensation (unit)", () => {
           country: "ID",
         },
       },
-      { headers },
+      { headers: { ...headers, "idempotency-key": "pay-fail-1" } },
     );
 
     expect(checkoutRes.status).toBe(503);

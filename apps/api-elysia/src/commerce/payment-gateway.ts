@@ -24,6 +24,10 @@ export interface PaymentGateway {
   createCheckoutSession(
     input: PaymentCheckoutSessionInput,
   ): Promise<PaymentCheckoutMetadata>;
+  buildCheckoutMetadata(
+    orderId: number,
+    sessionId: string | null,
+  ): PaymentCheckoutMetadata;
 }
 
 export interface MockPaymentProviderOptions {
@@ -55,6 +59,18 @@ export class MockPaymentProvider implements PaymentGateway {
       provider: this.provider,
       checkout_url: checkoutUrl,
       session_id: sessionId,
+    };
+  }
+
+  buildCheckoutMetadata(
+    orderId: number,
+    sessionId: string | null,
+  ): PaymentCheckoutMetadata {
+    const resolvedSessionId = sessionId ?? `cs_mock_${orderId}`;
+    return {
+      provider: this.provider,
+      session_id: resolvedSessionId,
+      checkout_url: `${this.baseUrl}/checkout/mock?session_id=${encodeURIComponent(resolvedSessionId)}&order_id=${orderId}`,
     };
   }
 }
@@ -146,6 +162,20 @@ export class StripePaymentProvider implements PaymentGateway {
       provider: this.provider,
       checkout_url: session.url,
       session_id: session.id,
+    };
+  }
+
+  buildCheckoutMetadata(
+    _orderId: number,
+    sessionId: string | null,
+  ): PaymentCheckoutMetadata {
+    const resolvedSessionId = sessionId ?? "";
+    return {
+      provider: this.provider,
+      session_id: resolvedSessionId,
+      checkout_url: resolvedSessionId
+        ? `https://checkout.stripe.com/c/pay/${encodeURIComponent(resolvedSessionId)}`
+        : this.cancelUrl,
     };
   }
 }

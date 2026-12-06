@@ -49,6 +49,11 @@ describe("Integration: PaymentGateway failure compensation against MySQL", () =>
       createCheckoutSession: async () => {
         throw new Error("Simulated Stripe outage");
       },
+      buildCheckoutMetadata: (orderId, sessionId) => ({
+        provider: "stripe",
+        session_id: sessionId ?? "",
+        checkout_url: `https://checkout.stripe.com/pay/${orderId}`,
+      }),
     };
 
     const app = createApp({
@@ -121,7 +126,12 @@ describe("Integration: PaymentGateway failure compensation against MySQL", () =>
 
       const res = await api.api.v1.orders.post(
         { items: [{ product_id: productId, quantity: 3 }] },
-        { headers: bearerAuthHeader(token) },
+        {
+          headers: {
+            ...bearerAuthHeader(token),
+            "idempotency-key": `pay-comp-${suffix}`,
+          },
+        },
       );
       expect(res.status).toBe(503);
 
