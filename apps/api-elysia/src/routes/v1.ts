@@ -2,8 +2,10 @@ import { Elysia, t } from "elysia";
 import type { ProductCache } from "../cache/product-cache";
 import type { CategoryRepository } from "../catalog/category-repository";
 import type { ProductRepository } from "../catalog/product-repository";
+import type { CartRepository } from "../commerce/cart-repository";
 import type { MediaStorage } from "../media/storage";
 import { type AuthRoutesDeps, createAuthRoutesPlugin } from "./auth";
+import { createCartRoutesPlugin } from "./cart";
 import { createCategoriesRoutesPlugin } from "./categories";
 import { createProductsRoutesPlugin } from "./products";
 import { createUsersRoutesPlugin } from "./users";
@@ -13,6 +15,7 @@ const API_VERSION = "0.1.0";
 export interface ApiV1Deps extends AuthRoutesDeps {
   categories: CategoryRepository;
   products: ProductRepository;
+  carts: CartRepository;
   productCache?: ProductCache;
   mediaStorage?: MediaStorage;
   publicAssetBaseUrl: string;
@@ -64,6 +67,13 @@ export function createApiV1Plugin(deps: ApiV1Deps) {
         users: deps.users,
         jwt: deps.jwt,
         publicAssetBaseUrl: deps.publicAssetBaseUrl,
+      }),
+    )
+    .use(
+      createCartRoutesPlugin({
+        carts: deps.carts,
+        users: deps.users,
+        jwt: deps.jwt,
       }),
     );
 }
