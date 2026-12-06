@@ -90,7 +90,7 @@ describe("Order checkout transaction & order read routes (unit)", () => {
           country: "ID",
         },
       },
-      { headers: buyerHeaders },
+      { headers: { ...buyerHeaders, "idempotency-key": "ord-empty-1" } },
     );
     expect(emptyCartCheckout.status).toBe(400);
 
@@ -120,7 +120,7 @@ describe("Order checkout transaction & order read routes (unit)", () => {
     );
     const cartOrder = await api.api.v1.orders.post(
       { coupon_code: coupon.code },
-      { headers: buyerHeaders },
+      { headers: { ...buyerHeaders, "idempotency-key": "ord-cart-1" } },
     );
     expect(cartOrder.status).toBe(201);
     // subtotal=3,200,000, discount=min(320k, 200k)=200,000, net=3,000,000, tax=60,000, ship=15,000 -> 3,075,000
@@ -145,7 +145,7 @@ describe("Order checkout transaction & order read routes (unit)", () => {
         items: [{ product_id: caseProd.id, quantity: 1 }],
         coupon_code: "HEMAT10",
       },
-      { headers: buyerHeaders },
+      { headers: { ...buyerHeaders, "idempotency-key": "ord-reuse-cpn" } },
     );
     expect(reusedCouponOrder.status).toBe(409);
     expect((await bundle.products.findById(caseProd.id))?.quantity).toBe(3);
@@ -158,7 +158,7 @@ describe("Order checkout transaction & order read routes (unit)", () => {
           { product_id: phone.id, quantity: 99 },
         ],
       },
-      { headers: buyerHeaders },
+      { headers: { ...buyerHeaders, "idempotency-key": "ord-partial-fail" } },
     );
     expect(partialFail.status).toBe(409);
     expect((await bundle.products.findById(caseProd.id))?.quantity).toBe(3);
@@ -171,7 +171,7 @@ describe("Order checkout transaction & order read routes (unit)", () => {
           { product_id: phone.id, quantity: 1, color: "white" },
         ],
       },
-      { headers: buyerHeaders },
+      { headers: { ...buyerHeaders, "idempotency-key": "ord-direct-1" } },
     );
     expect(directOrder.status).toBe(201);
     const orderId = directOrder.data?.data.id ?? 0;

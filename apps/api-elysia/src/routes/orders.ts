@@ -3,6 +3,10 @@ import { createAuthGuards } from "../auth/guards";
 import type { JwtService } from "../auth/jwt";
 import type { ProductCache } from "../cache/product-cache";
 import {
+  computeCheckoutPayloadHash,
+  extractIdempotencyKey,
+} from "../commerce/idempotency";
+import {
   type OrderRepository,
   type PaymentCheckoutMetadata,
   toPublicOrder,
@@ -120,18 +124,49 @@ export function createOrdersRoutesPlugin(deps: OrdersRoutesDeps) {
     .use(guards.requireAuth())
     .post(
       "/",
-      async ({ auth, body, set }) => {
+      async ({ auth, body, request, set }) => {
+        const idempotencyKey = extractIdempotencyKey(request);
+        const mappedItems = body.items?.map((item) => ({
+          productId: item.product_id,
+          quantity: item.quantity,
+          color: item.color,
+        }));
+        const idempotencyPayloadHash = computeCheckoutPayloadHash({
+          items: mappedItems,
+          shippingAddress: body.shipping_address,
+          couponCode: body.coupon_code,
+        });
+
         const result = await deps.orders.checkout({
           userId: auth.userId,
-          items: body.items?.map((item) => ({
-            productId: item.product_id,
-            quantity: item.quantity,
-            color: item.color,
-          })),
+          items: mappedItems,
           shippingAddress: body.shipping_address,
           couponCode: body.coupon_code,
           shippingFlatIdr: deps.shippingFlatIdr,
+          idempotencyKey,
+          idempotencyPayloadHash,
         });
+
+        const { order } = result;
+        if (result.replayed) {
+          set.status = 201;
+          return {
+            data: {
+              id: order.id,
+              status: order.status,
+              payment_status: order.paymentStatus,
+              subtotal: order.subtotal,
+              discount: order.discount,
+              tax: order.tax,
+              shipping_price: order.shippingPrice,
+              total: order.total,
+              payment: deps.paymentGateway.buildCheckoutMetadata(
+                order.id,
+                order.stripeSessionId,
+              ),
+            },
+          };
+        }
 
         await Promise.all(
           result.touchedProductIds.map((productId) =>
@@ -139,7 +174,6 @@ export function createOrdersRoutesPlugin(deps: OrdersRoutesDeps) {
           ),
         );
 
-        const { order } = result;
         let paymentSession: PaymentCheckoutMetadata;
         try {
           const customer = await deps.users.findById(auth.userId);
@@ -221,6 +255,15 @@ export function createOrdersRoutesPlugin(deps: OrdersRoutesDeps) {
           tags: ["Orders"],
           summary: "Create an order via cart or direct items checkout",
           security: [{ bearerAuth: [] }],
+          parameters: [
+            {
+              name: "Idempotency-Key",
+              in: "header",
+              required: true,
+              schema: { type: "string", minLength: 1, maxLength: 100 },
+              description: "Unique client key preventing duplicate orders",
+            },
+          ],
         },
       },
     )

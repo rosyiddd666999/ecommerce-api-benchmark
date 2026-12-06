@@ -131,13 +131,18 @@ describe("Integration: Checkout SELECT FOR UPDATE & MySQL persistence", () => {
 
       // Run 8 concurrent checkouts for quantity=1 against stock=3
       const responses = await Promise.all(
-        Array.from({ length: 8 }, () =>
+        Array.from({ length: 8 }, (_, index) =>
           api.api.v1.orders.post(
             {
               items: [{ product_id: productId, quantity: 1, color: "black" }],
               coupon_code: createdCoupon.code,
             },
-            { headers: bearerAuthHeader(token) },
+            {
+              headers: {
+                ...bearerAuthHeader(token),
+                "idempotency-key": `race-${suffix}-${index}`,
+              },
+            },
           ),
         ),
       );

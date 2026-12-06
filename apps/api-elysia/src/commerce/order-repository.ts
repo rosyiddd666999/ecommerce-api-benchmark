@@ -1,4 +1,4 @@
-import { count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import type { UserRole } from "../auth/jwt";
 import {
   buildPaginationMeta,
@@ -6,6 +6,7 @@ import {
   type PaginationMeta,
 } from "../catalog/product-repository";
 import type { Database } from "../db";
+import { isDuplicateKeyError } from "../db/errors";
 import { users } from "../db/schema/auth";
 import { products } from "../db/schema/catalog";
 import {
@@ -19,6 +20,7 @@ import {
 } from "../db/schema/commerce";
 import {
   CouponInvalidError,
+  IdempotencyConflictError,
   InsufficientStockError,
   NotFoundAppError,
   ValidationAppError,
@@ -60,6 +62,8 @@ export interface CheckoutOrderInput {
   shippingAddress?: ShippingAddress;
   couponCode?: string | null;
   shippingFlatIdr: number;
+  idempotencyKey: string;
+  idempotencyPayloadHash: string;
 }
 
 export interface OrderItemRecord {
@@ -84,6 +88,8 @@ export interface OrderRecord {
   total: number;
   shippingAddress: ShippingAddress;
   couponId: number | null;
+  idempotencyKey: string | null;
+  idempotencyPayloadHash: string | null;
   stripeSessionId: string | null;
   stripePaymentIntentId: string | null;
   items: OrderItemRecord[];
@@ -146,6 +152,7 @@ export interface OrderListQuery {
 export interface OrderCheckoutResult {
   order: OrderRecord;
   touchedProductIds: number[];
+  replayed: boolean;
 }
 
 export interface OrderRepository {
@@ -326,6 +333,8 @@ export class MySqlOrderRepository implements OrderRepository {
       total: row.total,
       shippingAddress: row.shippingAddress,
       couponId: row.couponId,
+      idempotencyKey: row.idempotencyKey,
+      idempotencyPayloadHash: row.idempotencyPayloadHash,
       stripeSessionId: row.stripeSessionId,
       stripePaymentIntentId: row.stripePaymentIntentId,
       items: (itemsByOrderId.get(row.id) ?? []).sort((a, b) => a.id - b.id),
@@ -337,279 +346,348 @@ export class MySqlOrderRepository implements OrderRepository {
     }));
   }
 
+  private async findByIdempotencyKey(
+    userId: number,
+    idempotencyKey: string,
+  ): Promise<OrderRecord | null> {
+    const [row] = await this.db
+      .select()
+      .from(orders)
+      .where(
+        and(
+          eq(orders.userId, userId),
+          eq(orders.idempotencyKey, idempotencyKey),
+        ),
+      )
+      .limit(1);
+
+    if (!row) {
+      return null;
+    }
+
+    const hydrated = await this.hydrateOrders([row]);
+    return hydrated[0] ?? null;
+  }
+
   async checkout(input: CheckoutOrderInput): Promise<OrderCheckoutResult> {
     const isDirectMode = input.items !== undefined;
     const directLines = isDirectMode
       ? validateDirectLines(input.items ?? [])
       : undefined;
 
-    const result = await this.db.transaction(async (tx) => {
-      const [userRow] = await tx
-        .select({ id: users.id, addresses: users.addresses })
-        .from(users)
-        .where(eq(users.id, input.userId))
-        .limit(1);
-
-      if (!userRow) {
-        throw new NotFoundAppError("User not found");
+    const existingOrder = await this.findByIdempotencyKey(
+      input.userId,
+      input.idempotencyKey,
+    );
+    if (existingOrder) {
+      if (
+        existingOrder.idempotencyPayloadHash !== input.idempotencyPayloadHash
+      ) {
+        throw new IdempotencyConflictError();
       }
+      return {
+        order: existingOrder,
+        touchedProductIds: [],
+        replayed: true,
+      };
+    }
 
-      const shippingAddress = resolveShippingAddressOrThrow(
-        input.shippingAddress,
-        userRow.addresses,
-      );
+    let result: {
+      orderRow: typeof orders.$inferSelect;
+      itemRows: Array<typeof orderItems.$inferSelect>;
+      touchedProductIds: number[];
+    };
+    try {
+      result = await this.db.transaction(async (tx) => {
+        const [userRow] = await tx
+          .select({ id: users.id, addresses: users.addresses })
+          .from(users)
+          .where(eq(users.id, input.userId))
+          .limit(1);
 
-      let resolvedLines: NormalizedLineRequest[];
-      let cartIdToClear: number | null = null;
-
-      if (directLines) {
-        resolvedLines = directLines;
-      } else {
-        const [cartRow] = await tx
-          .select({ id: carts.id })
-          .from(carts)
-          .where(eq(carts.userId, input.userId))
-          .limit(1)
-          .for("update");
-
-        if (!cartRow) {
-          throw new ValidationAppError("Request validation failed", {
-            details: [{ path: "body.items", message: "Cart is empty" }],
-          });
+        if (!userRow) {
+          throw new NotFoundAppError("User not found");
         }
 
-        const storedCartItems = await tx
-          .select({
-            productId: cartItems.productId,
-            quantity: cartItems.quantity,
-            color: cartItems.color,
-          })
-          .from(cartItems)
-          .where(eq(cartItems.cartId, cartRow.id))
-          .for("update");
+        const shippingAddress = resolveShippingAddressOrThrow(
+          input.shippingAddress,
+          userRow.addresses,
+        );
 
-        if (storedCartItems.length === 0) {
-          throw new ValidationAppError("Request validation failed", {
-            details: [{ path: "body.items", message: "Cart is empty" }],
-          });
-        }
-        if (storedCartItems.length > 50) {
-          throw new ValidationAppError("Request validation failed", {
-            details: [
-              {
-                path: "body.items",
-                message: "Cart exceeds maximum 50 order lines",
-              },
-            ],
-          });
-        }
+        let resolvedLines: NormalizedLineRequest[];
+        let cartIdToClear: number | null = null;
 
-        for (const line of storedCartItems) {
-          if (line.quantity < 1 || line.quantity > 100) {
+        if (directLines) {
+          resolvedLines = directLines;
+        } else {
+          const [cartRow] = await tx
+            .select({ id: carts.id })
+            .from(carts)
+            .where(eq(carts.userId, input.userId))
+            .limit(1)
+            .for("update");
+
+          if (!cartRow) {
+            throw new ValidationAppError("Request validation failed", {
+              details: [{ path: "body.items", message: "Cart is empty" }],
+            });
+          }
+
+          const storedCartItems = await tx
+            .select({
+              productId: cartItems.productId,
+              quantity: cartItems.quantity,
+              color: cartItems.color,
+            })
+            .from(cartItems)
+            .where(eq(cartItems.cartId, cartRow.id))
+            .for("update");
+
+          if (storedCartItems.length === 0) {
+            throw new ValidationAppError("Request validation failed", {
+              details: [{ path: "body.items", message: "Cart is empty" }],
+            });
+          }
+          if (storedCartItems.length > 50) {
             throw new ValidationAppError("Request validation failed", {
               details: [
                 {
                   path: "body.items",
-                  message: "Order line quantity must be between 1 and 100",
+                  message: "Cart exceeds maximum 50 order lines",
                 },
               ],
             });
           }
+
+          for (const line of storedCartItems) {
+            if (line.quantity < 1 || line.quantity > 100) {
+              throw new ValidationAppError("Request validation failed", {
+                details: [
+                  {
+                    path: "body.items",
+                    message: "Order line quantity must be between 1 and 100",
+                  },
+                ],
+              });
+            }
+          }
+
+          cartIdToClear = cartRow.id;
+          resolvedLines = storedCartItems.map((row) => ({
+            productId: row.productId,
+            quantity: row.quantity,
+            color: normalizeColor(row.color),
+          }));
         }
 
-        cartIdToClear = cartRow.id;
-        resolvedLines = storedCartItems.map((row) => ({
-          productId: row.productId,
-          quantity: row.quantity,
-          color: normalizeColor(row.color),
-        }));
-      }
+        const requestedByProduct = aggregateQuantityByProductId(resolvedLines);
+        const sortedProductIds = Array.from(requestedByProduct.keys()).sort(
+          (a, b) => a - b,
+        );
 
-      const requestedByProduct = aggregateQuantityByProductId(resolvedLines);
-      const sortedProductIds = Array.from(requestedByProduct.keys()).sort(
-        (a, b) => a - b,
-      );
-
-      // Lock product rows in ascending ID order to avoid deadlocks under concurrency.
-      const lockedProducts = await tx
-        .select()
-        .from(products)
-        .where(inArray(products.id, sortedProductIds))
-        .orderBy(products.id)
-        .for("update");
-
-      const productMap = new Map(lockedProducts.map((p) => [p.id, p]));
-      for (const productId of sortedProductIds) {
-        const product = productMap.get(productId);
-        if (!product?.active) {
-          throw new NotFoundAppError("Product not found");
-        }
-        const totalRequested = requestedByProduct.get(productId) ?? 0;
-        if (totalRequested > product.quantity) {
-          throw new InsufficientStockError(
-            `Insufficient stock for product ${product.id}: requested ${totalRequested}, available ${product.quantity}`,
-          );
-        }
-      }
-
-      let subtotal = 0;
-      const preparedOrderItems = resolvedLines.map((line, idx) => {
-        const product = productMap.get(line.productId);
-        if (!product) {
-          throw new NotFoundAppError("Product not found");
-        }
-
-        const availableColors = product.colors ?? [];
-        if (
-          line.color !== null &&
-          availableColors.length > 0 &&
-          !availableColors.includes(line.color)
-        ) {
-          throw new ValidationAppError("Request validation failed", {
-            details: [
-              {
-                path: `body.items.${idx}.color`,
-                message: `Color '${line.color}' is not available for product ${product.id}`,
-              },
-            ],
-          });
-        }
-
-        const unitPrice = product.priceAfterDiscount ?? product.price;
-        const lineTotal = unitPrice * line.quantity;
-        subtotal += lineTotal;
-
-        return {
-          productId: product.id,
-          productTitle: product.title,
-          quantity: line.quantity,
-          color: line.color,
-          unitPrice,
-          lineTotal,
-        };
-      });
-
-      let discount = 0;
-      let appliedCouponId: number | null = null;
-      const trimmedCoupon = input.couponCode?.trim() ?? "";
-
-      if (trimmedCoupon.length > 0) {
-        const normalizedCode = normalizeCouponCode(trimmedCoupon);
-        const [couponRow] = await tx
+        // Lock product rows in ascending ID order to avoid deadlocks under concurrency.
+        const lockedProducts = await tx
           .select()
-          .from(coupons)
-          .where(eq(coupons.code, normalizedCode))
-          .limit(1)
+          .from(products)
+          .where(inArray(products.id, sortedProductIds))
+          .orderBy(products.id)
           .for("update");
 
-        if (!couponRow) {
-          throw new CouponInvalidError("Coupon code is invalid");
-        }
-
-        // Locking read bypasses REPEATABLE READ snapshot so concurrent checkouts see committed redemptions.
-        const existingRedemptions = await tx
-          .select({ userId: couponRedemptions.userId })
-          .from(couponRedemptions)
-          .where(eq(couponRedemptions.couponId, couponRow.id))
-          .for("update");
-
-        const totalRedemptions = existingRedemptions.length;
-        let userRedemptions = 0;
-        for (const redemption of existingRedemptions) {
-          if (redemption.userId === input.userId) {
-            userRedemptions++;
+        const productMap = new Map(lockedProducts.map((p) => [p.id, p]));
+        for (const productId of sortedProductIds) {
+          const product = productMap.get(productId);
+          if (!product?.active) {
+            throw new NotFoundAppError("Product not found");
+          }
+          const totalRequested = requestedByProduct.get(productId) ?? 0;
+          if (totalRequested > product.quantity) {
+            throw new InsufficientStockError(
+              `Insufficient stock for product ${product.id}: requested ${totalRequested}, available ${product.quantity}`,
+            );
           }
         }
 
-        const evaluated = evaluateCouponForSubtotal({
-          coupon: couponRow,
-          subtotal,
-          counts: {
-            totalRedemptions,
-            userRedemptions,
-          },
+        let subtotal = 0;
+        const preparedOrderItems = resolvedLines.map((line, idx) => {
+          const product = productMap.get(line.productId);
+          if (!product) {
+            throw new NotFoundAppError("Product not found");
+          }
+
+          const availableColors = product.colors ?? [];
+          if (
+            line.color !== null &&
+            availableColors.length > 0 &&
+            !availableColors.includes(line.color)
+          ) {
+            throw new ValidationAppError("Request validation failed", {
+              details: [
+                {
+                  path: `body.items.${idx}.color`,
+                  message: `Color '${line.color}' is not available for product ${product.id}`,
+                },
+              ],
+            });
+          }
+
+          const unitPrice = product.priceAfterDiscount ?? product.price;
+          const lineTotal = unitPrice * line.quantity;
+          subtotal += lineTotal;
+
+          return {
+            productId: product.id,
+            productTitle: product.title,
+            quantity: line.quantity,
+            color: line.color,
+            unitPrice,
+            lineTotal,
+          };
         });
 
-        discount = evaluated.discount;
-        appliedCouponId = evaluated.coupon.id;
-      }
+        let discount = 0;
+        let appliedCouponId: number | null = null;
+        const trimmedCoupon = input.couponCode?.trim() ?? "";
 
-      const tax = computeCheckoutTax(subtotal, discount);
-      const shippingPrice = input.shippingFlatIdr;
-      const total = Math.max(0, subtotal - discount) + tax + shippingPrice;
+        if (trimmedCoupon.length > 0) {
+          const normalizedCode = normalizeCouponCode(trimmedCoupon);
+          const [couponRow] = await tx
+            .select()
+            .from(coupons)
+            .where(eq(coupons.code, normalizedCode))
+            .limit(1)
+            .for("update");
 
-      // Decrement product stock & increment sold counts atomically under FOR UPDATE locks.
-      for (const productId of sortedProductIds) {
-        const totalRequested = requestedByProduct.get(productId) ?? 0;
-        await tx
-          .update(products)
-          .set({
-            quantity: sql`${products.quantity} - ${totalRequested}`,
-            sold: sql`${products.sold} + ${totalRequested}`,
-          })
-          .where(eq(products.id, productId));
-      }
+          if (!couponRow) {
+            throw new CouponInvalidError("Coupon code is invalid");
+          }
 
-      const [orderInsert] = await tx.insert(orders).values({
-        userId: input.userId,
-        status: "pending",
-        paymentStatus: "pending",
-        subtotal,
-        discount,
-        tax,
-        shippingPrice,
-        total,
-        shippingAddress,
-        couponId: appliedCouponId,
-      });
-      const orderId = Number(orderInsert.insertId);
+          // Locking read bypasses REPEATABLE READ snapshot so concurrent checkouts see committed redemptions.
+          const existingRedemptions = await tx
+            .select({ userId: couponRedemptions.userId })
+            .from(couponRedemptions)
+            .where(eq(couponRedemptions.couponId, couponRow.id))
+            .for("update");
 
-      await tx.insert(orderItems).values(
-        preparedOrderItems.map((item) => ({
-          orderId,
-          productId: item.productId,
-          productTitle: item.productTitle,
-          quantity: item.quantity,
-          color: item.color,
-          unitPrice: item.unitPrice,
-          lineTotal: item.lineTotal,
-        })),
-      );
+          const totalRedemptions = existingRedemptions.length;
+          let userRedemptions = 0;
+          for (const redemption of existingRedemptions) {
+            if (redemption.userId === input.userId) {
+              userRedemptions++;
+            }
+          }
 
-      if (appliedCouponId !== null) {
-        await tx.insert(couponRedemptions).values({
-          couponId: appliedCouponId,
+          const evaluated = evaluateCouponForSubtotal({
+            coupon: couponRow,
+            subtotal,
+            counts: {
+              totalRedemptions,
+              userRedemptions,
+            },
+          });
+
+          discount = evaluated.discount;
+          appliedCouponId = evaluated.coupon.id;
+        }
+
+        const tax = computeCheckoutTax(subtotal, discount);
+        const shippingPrice = input.shippingFlatIdr;
+        const total = Math.max(0, subtotal - discount) + tax + shippingPrice;
+
+        // Decrement product stock & increment sold counts atomically under FOR UPDATE locks.
+        for (const productId of sortedProductIds) {
+          const totalRequested = requestedByProduct.get(productId) ?? 0;
+          await tx
+            .update(products)
+            .set({
+              quantity: sql`${products.quantity} - ${totalRequested}`,
+              sold: sql`${products.sold} + ${totalRequested}`,
+            })
+            .where(eq(products.id, productId));
+        }
+
+        const [orderInsert] = await tx.insert(orders).values({
           userId: input.userId,
-          orderId,
+          status: "pending",
+          paymentStatus: "pending",
+          subtotal,
           discount,
+          tax,
+          shippingPrice,
+          total,
+          shippingAddress,
+          couponId: appliedCouponId,
+          idempotencyKey: input.idempotencyKey,
+          idempotencyPayloadHash: input.idempotencyPayloadHash,
         });
+        const orderId = Number(orderInsert.insertId);
+
+        await tx.insert(orderItems).values(
+          preparedOrderItems.map((item) => ({
+            orderId,
+            productId: item.productId,
+            productTitle: item.productTitle,
+            quantity: item.quantity,
+            color: item.color,
+            unitPrice: item.unitPrice,
+            lineTotal: item.lineTotal,
+          })),
+        );
+
+        if (appliedCouponId !== null) {
+          await tx.insert(couponRedemptions).values({
+            couponId: appliedCouponId,
+            userId: input.userId,
+            orderId,
+            discount,
+          });
+        }
+
+        if (cartIdToClear !== null) {
+          await tx.delete(cartItems).where(eq(cartItems.cartId, cartIdToClear));
+        }
+
+        const [insertedOrder] = await tx
+          .select()
+          .from(orders)
+          .where(eq(orders.id, orderId))
+          .limit(1);
+
+        if (!insertedOrder) {
+          throw new Error("Created order row could not be loaded");
+        }
+
+        const insertedItems = await tx
+          .select()
+          .from(orderItems)
+          .where(eq(orderItems.orderId, orderId));
+
+        return {
+          orderRow: insertedOrder,
+          itemRows: insertedItems,
+          touchedProductIds: sortedProductIds,
+        };
+      });
+    } catch (error) {
+      if (isDuplicateKeyError(error)) {
+        const racedOrder = await this.findByIdempotencyKey(
+          input.userId,
+          input.idempotencyKey,
+        );
+        if (racedOrder) {
+          if (
+            racedOrder.idempotencyPayloadHash !== input.idempotencyPayloadHash
+          ) {
+            throw new IdempotencyConflictError();
+          }
+          return {
+            order: racedOrder,
+            touchedProductIds: [],
+            replayed: true,
+          };
+        }
       }
-
-      if (cartIdToClear !== null) {
-        await tx.delete(cartItems).where(eq(cartItems.cartId, cartIdToClear));
-      }
-
-      const [insertedOrder] = await tx
-        .select()
-        .from(orders)
-        .where(eq(orders.id, orderId))
-        .limit(1);
-
-      if (!insertedOrder) {
-        throw new Error("Created order row could not be loaded");
-      }
-
-      const insertedItems = await tx
-        .select()
-        .from(orderItems)
-        .where(eq(orderItems.orderId, orderId));
-
-      return {
-        orderRow: insertedOrder,
-        itemRows: insertedItems,
-        touchedProductIds: sortedProductIds,
-      };
-    });
+      throw error;
+    }
 
     const hydrated: OrderRecord = {
       id: result.orderRow.id,
@@ -623,6 +701,8 @@ export class MySqlOrderRepository implements OrderRepository {
       total: result.orderRow.total,
       shippingAddress: result.orderRow.shippingAddress,
       couponId: result.orderRow.couponId,
+      idempotencyKey: result.orderRow.idempotencyKey,
+      idempotencyPayloadHash: result.orderRow.idempotencyPayloadHash,
       stripeSessionId: result.orderRow.stripeSessionId,
       stripePaymentIntentId: result.orderRow.stripePaymentIntentId,
       items: result.itemRows
@@ -646,6 +726,7 @@ export class MySqlOrderRepository implements OrderRepository {
     return {
       order: hydrated,
       touchedProductIds: result.touchedProductIds,
+      replayed: false,
     };
   }
 
@@ -790,10 +871,29 @@ export class MemoryOrderRepository implements OrderRepository {
   private nextOrderId = 1;
   private nextOrderItemId = 1;
   private readonly ordersById = new Map<number, OrderRecord>();
+  private readonly orderIdByUserAndKey = new Map<string, number>();
 
   constructor(private readonly deps: MemoryOrderRepositoryDeps) {}
 
   async checkout(input: CheckoutOrderInput): Promise<OrderCheckoutResult> {
+    const compositeKey = `${input.userId}:${input.idempotencyKey}`;
+    const existingOrderId = this.orderIdByUserAndKey.get(compositeKey);
+    if (existingOrderId !== undefined) {
+      const existingOrder = this.ordersById.get(existingOrderId);
+      if (existingOrder) {
+        if (
+          existingOrder.idempotencyPayloadHash !== input.idempotencyPayloadHash
+        ) {
+          throw new IdempotencyConflictError();
+        }
+        return {
+          order: existingOrder,
+          touchedProductIds: [],
+          replayed: true,
+        };
+      }
+    }
+
     const user = await this.deps.users.findById(input.userId);
     if (!user) {
       throw new NotFoundAppError("User not found");
@@ -949,6 +1049,8 @@ export class MemoryOrderRepository implements OrderRepository {
       total,
       shippingAddress,
       couponId: appliedCouponId,
+      idempotencyKey: input.idempotencyKey,
+      idempotencyPayloadHash: input.idempotencyPayloadHash,
       stripeSessionId: null,
       stripePaymentIntentId: null,
       items: preparedItems,
@@ -960,6 +1062,7 @@ export class MemoryOrderRepository implements OrderRepository {
     };
 
     this.ordersById.set(orderId, record);
+    this.orderIdByUserAndKey.set(compositeKey, orderId);
 
     if (appliedCouponId !== null) {
       this.deps.coupons.recordRedemption({
@@ -977,6 +1080,7 @@ export class MemoryOrderRepository implements OrderRepository {
     return {
       order: record,
       touchedProductIds: sortedProductIds,
+      replayed: false,
     };
   }
 
