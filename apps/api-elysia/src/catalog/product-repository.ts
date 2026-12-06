@@ -125,6 +125,10 @@ export interface UpdateProductInput {
   active?: boolean;
 }
 
+export const MAX_GALLERY_IMAGES = 5;
+
+export type ProductImageKind = "cover" | "gallery";
+
 export interface ProductRepository {
   list(
     query: ProductListQuery,
@@ -136,6 +140,12 @@ export interface ProductRepository {
   create(input: CreateProductInput): Promise<ProductRecord>;
   update(id: number, input: UpdateProductInput): Promise<ProductRecord>;
   softDelete(id: number): Promise<void>;
+  attachImage(
+    id: number,
+    objectKey: string,
+    kind: ProductImageKind,
+  ): Promise<ProductRecord>;
+  detachImage(id: number, objectKey: string): Promise<ProductRecord>;
 }
 
 export function toPublicProduct(
@@ -506,6 +516,95 @@ export class MySqlProductRepository implements ProductRepository {
       .set({ active: false })
       .where(eq(products.id, id));
   }
+
+  async attachImage(
+    id: number,
+    objectKey: string,
+    kind: ProductImageKind,
+  ): Promise<ProductRecord> {
+    await this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(products)
+        .where(eq(products.id, id))
+        .for("update");
+      if (!row) {
+        throw new NotFoundAppError("Product not found");
+      }
+
+      if (kind === "cover") {
+        await tx
+          .update(products)
+          .set({ imageCoverKey: objectKey })
+          .where(eq(products.id, id));
+        return;
+      }
+
+      const currentImages = Array.isArray(row.images) ? row.images : [];
+      if (currentImages.includes(objectKey)) {
+        return;
+      }
+
+      if (currentImages.length >= MAX_GALLERY_IMAGES) {
+        throw new ValidationAppError("Request validation failed", {
+          details: [
+            {
+              path: "body.kind",
+              message: `A product can have at most ${MAX_GALLERY_IMAGES} gallery images`,
+            },
+          ],
+        });
+      }
+
+      await tx
+        .update(products)
+        .set({ images: [...currentImages, objectKey] })
+        .where(eq(products.id, id));
+    });
+
+    const updated = await this.findById(id, { includeInactive: true });
+    if (!updated) {
+      throw new NotFoundAppError("Product not found");
+    }
+    return updated;
+  }
+
+  async detachImage(id: number, objectKey: string): Promise<ProductRecord> {
+    await this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(products)
+        .where(eq(products.id, id))
+        .for("update");
+      if (!row) {
+        throw new NotFoundAppError("Product not found");
+      }
+
+      const currentImages = Array.isArray(row.images) ? row.images : [];
+      const isCover = row.imageCoverKey === objectKey;
+      const inGallery = currentImages.includes(objectKey);
+
+      if (!isCover && !inGallery) {
+        throw new NotFoundAppError("Image key not found on product");
+      }
+
+      await tx
+        .update(products)
+        .set({
+          imageCoverKey: isCover ? null : row.imageCoverKey,
+          images: inGallery
+            ? currentImages.filter((key) => key !== objectKey)
+            : currentImages,
+        })
+        .where(eq(products.id, id));
+    });
+
+    const updated = await this.findById(id, { includeInactive: true });
+    if (!updated) {
+      throw new NotFoundAppError("Product not found");
+    }
+    return updated;
+  }
 }
 
 export class MemoryProductRepository implements ProductRepository {
@@ -723,5 +822,73 @@ export class MemoryProductRepository implements ProductRepository {
       throw new NotFoundAppError("Product not found");
     }
     this.items.set(id, { ...existing, active: false, updatedAt: new Date() });
+  }
+
+  async attachImage(
+    id: number,
+    objectKey: string,
+    kind: ProductImageKind,
+  ): Promise<ProductRecord> {
+    const existing = this.items.get(id);
+    if (!existing) {
+      throw new NotFoundAppError("Product not found");
+    }
+
+    if (kind === "cover") {
+      const updated = {
+        ...existing,
+        imageCoverKey: objectKey,
+        updatedAt: new Date(),
+      };
+      this.items.set(id, updated);
+      return updated;
+    }
+
+    if (existing.images.includes(objectKey)) {
+      return existing;
+    }
+
+    if (existing.images.length >= MAX_GALLERY_IMAGES) {
+      throw new ValidationAppError("Request validation failed", {
+        details: [
+          {
+            path: "body.kind",
+            message: `A product can have at most ${MAX_GALLERY_IMAGES} gallery images`,
+          },
+        ],
+      });
+    }
+
+    const updated: ProductRecord = {
+      ...existing,
+      images: [...existing.images, objectKey],
+      updatedAt: new Date(),
+    };
+    this.items.set(id, updated);
+    return updated;
+  }
+
+  async detachImage(id: number, objectKey: string): Promise<ProductRecord> {
+    const existing = this.items.get(id);
+    if (!existing) {
+      throw new NotFoundAppError("Product not found");
+    }
+
+    const isCover = existing.imageCoverKey === objectKey;
+    const inGallery = existing.images.includes(objectKey);
+    if (!isCover && !inGallery) {
+      throw new NotFoundAppError("Image key not found on product");
+    }
+
+    const updated: ProductRecord = {
+      ...existing,
+      imageCoverKey: isCover ? null : existing.imageCoverKey,
+      images: inGallery
+        ? existing.images.filter((key) => key !== objectKey)
+        : existing.images,
+      updatedAt: new Date(),
+    };
+    this.items.set(id, updated);
+    return updated;
   }
 }

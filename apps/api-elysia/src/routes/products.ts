@@ -16,7 +16,10 @@ import {
   ValidationAppError,
 } from "../errors/app-error";
 import {
+  ALLOWED_IMAGE_CONTENT_TYPES,
+  type AllowedImageContentType,
   buildProductImageObjectKey,
+  MAX_IMAGE_UPLOAD_BYTES,
   type MediaStorage,
   PRESIGN_EXPIRES_IN_SECONDS,
 } from "../media/storage";
@@ -75,6 +78,44 @@ function assertInteger(value: number, path: string, min: number): void {
       details: [{ path, message: `Expected an integer >= ${min}` }],
     });
   }
+}
+
+function validateProductObjectKey(productId: number, rawKey: string): string {
+  const cleaned = rawKey.trim();
+  const expectedPrefix = `products/${productId}/`;
+  if (
+    !cleaned.startsWith(expectedPrefix) ||
+    cleaned.length <= expectedPrefix.length ||
+    cleaned.includes("..") ||
+    cleaned.includes("\\")
+  ) {
+    throw new ValidationAppError("Request validation failed", {
+      details: [
+        {
+          path: "body.object_key",
+          message: `object_key must be under '${expectedPrefix}'`,
+        },
+      ],
+    });
+  }
+  return cleaned;
+}
+
+function normalizeStatContentType(rawType: string | undefined): string | null {
+  if (!rawType) {
+    return null;
+  }
+  const base = rawType.split(";")[0]?.trim().toLowerCase();
+  return base || null;
+}
+
+function isAllowedImageContentType(
+  value: string | null,
+): value is AllowedImageContentType {
+  return (
+    value !== null &&
+    (ALLOWED_IMAGE_CONTENT_TYPES as readonly string[]).includes(value)
+  );
 }
 
 async function isAdminCaller(
@@ -465,6 +506,129 @@ export function createProductsRoutesPlugin(deps: ProductsRoutesDeps) {
           tags: ["Products"],
           summary:
             "Generate a presigned PUT URL for uploading product image (admin)",
+          security: [{ bearerAuth: [] }],
+        },
+      },
+    )
+    .post(
+      "/:id/images/confirm",
+      async ({ params, body }) => {
+        assertInteger(params.id, "params.id", 1);
+        if (!deps.mediaStorage) {
+          throw new ServiceUnavailableError(
+            "Media storage service is not configured",
+          );
+        }
+
+        const existing = await deps.products.findById(params.id, {
+          includeInactive: true,
+        });
+        if (!existing) {
+          throw new NotFoundAppError("Product not found");
+        }
+
+        const objectKey = validateProductObjectKey(params.id, body.object_key);
+        const stat = await deps.mediaStorage.statObject(objectKey);
+        if (!stat) {
+          throw new ValidationAppError("Uploaded object does not exist", {
+            details: [
+              {
+                path: "body.object_key",
+                message: "Uploaded object was not found in storage",
+              },
+            ],
+          });
+        }
+
+        const normalizedType = normalizeStatContentType(stat.type);
+        if (stat.size <= 0 || stat.size > MAX_IMAGE_UPLOAD_BYTES) {
+          await deps.mediaStorage.deleteObject(objectKey);
+          throw new ValidationAppError("Uploaded object exceeds size policy", {
+            details: [
+              {
+                path: "body.object_key",
+                message: `Object size must be between 1 byte and ${MAX_IMAGE_UPLOAD_BYTES} bytes`,
+              },
+            ],
+          });
+        }
+
+        if (!isAllowedImageContentType(normalizedType)) {
+          await deps.mediaStorage.deleteObject(objectKey);
+          throw new ValidationAppError(
+            "Uploaded object has invalid content type",
+            {
+              details: [
+                {
+                  path: "body.object_key",
+                  message:
+                    "Uploaded object content type must be image/jpeg, image/png, or image/webp",
+                },
+              ],
+            },
+          );
+        }
+
+        const updated = await deps.products.attachImage(
+          params.id,
+          objectKey,
+          body.kind,
+        );
+        await deps.productCache?.invalidateProduct(params.id);
+
+        return {
+          data: toPublicProduct(updated, deps.publicAssetBaseUrl),
+        };
+      },
+      {
+        params: PositiveIntIdParam,
+        body: t.Object(
+          {
+            object_key: t.String({ minLength: 1, maxLength: 500 }),
+            kind: t.Union([t.Literal("cover"), t.Literal("gallery")]),
+          },
+          { additionalProperties: false },
+        ),
+        response: {
+          200: t.Object({
+            data: ProductSchema,
+          }),
+        },
+        detail: {
+          tags: ["Products"],
+          summary: "Confirm an uploaded image and attach it to product (admin)",
+          security: [{ bearerAuth: [] }],
+        },
+      },
+    )
+    .delete(
+      "/:id/images",
+      async ({ params, body }) => {
+        assertInteger(params.id, "params.id", 1);
+        const objectKey = validateProductObjectKey(params.id, body.object_key);
+        const updated = await deps.products.detachImage(params.id, objectKey);
+        await deps.productCache?.invalidateProduct(params.id);
+
+        return {
+          data: toPublicProduct(updated, deps.publicAssetBaseUrl),
+        };
+      },
+      {
+        params: PositiveIntIdParam,
+        body: t.Object(
+          {
+            object_key: t.String({ minLength: 1, maxLength: 500 }),
+          },
+          { additionalProperties: false },
+        ),
+        response: {
+          200: t.Object({
+            data: ProductSchema,
+          }),
+        },
+        detail: {
+          tags: ["Products"],
+          summary: "Detach cover or gallery image from product (admin)",
           security: [{ bearerAuth: [] }],
         },
       },
