@@ -13,6 +13,7 @@ import {
   MockPaymentProvider,
   type PaymentGateway,
 } from "./commerce/payment-gateway";
+import type { ReviewRepository } from "./commerce/review-repository";
 import {
   CryptoStripeWebhookVerifier,
   noopWebhookEventProcessor,
@@ -69,6 +70,7 @@ export interface CreateAppCommerceOptions {
   carts: CartRepository;
   coupons?: CouponRepository;
   orders?: OrderRepository;
+  reviews?: ReviewRepository;
   paymentGateway?: PaymentGateway;
   stripeWebhookSecret?: string;
   webhookVerifier?: StripeWebhookVerifier;
@@ -124,6 +126,19 @@ function createUnconfiguredOrderRepository(): OrderRepository {
   };
 }
 
+function createUnconfiguredReviewRepository(): ReviewRepository {
+  const unconfigured = (): never => {
+    throw new ServiceUnavailableError("Commerce service is not configured");
+  };
+
+  return {
+    listByProduct: async () => unconfigured(),
+    create: async () => unconfigured(),
+    update: async () => unconfigured(),
+    delete: async () => unconfigured(),
+  };
+}
+
 function createUnconfiguredCommerceOptions(): CreateAppCommerceOptions {
   const unconfigured = (): never => {
     throw new ServiceUnavailableError("Commerce service is not configured");
@@ -139,6 +154,7 @@ function createUnconfiguredCommerceOptions(): CreateAppCommerceOptions {
     },
     coupons: createUnconfiguredCouponRepository(),
     orders: createUnconfiguredOrderRepository(),
+    reviews: createUnconfiguredReviewRepository(),
     shippingFlatIdr: 15_000,
   };
 }
@@ -286,6 +302,7 @@ export function createApp(options: CreateAppOptions = {}) {
         carts: commerceDeps.carts,
         coupons: commerceDeps.coupons ?? createUnconfiguredCouponRepository(),
         orders: commerceDeps.orders ?? createUnconfiguredOrderRepository(),
+        reviews: commerceDeps.reviews ?? createUnconfiguredReviewRepository(),
         paymentGateway:
           commerceDeps.paymentGateway ?? new MockPaymentProvider(),
         webhookVerifier:

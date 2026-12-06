@@ -1432,6 +1432,18 @@ export class MemoryOrderRepository implements OrderRepository {
     return this.ordersById.get(orderId) ?? null;
   }
 
+  findOrderItemById(
+    orderItemId: number,
+  ): { order: OrderRecord; item: OrderItemRecord } | null {
+    for (const order of this.ordersById.values()) {
+      const item = order.items.find((entry) => entry.id === orderItemId);
+      if (item) {
+        return { order, item };
+      }
+    }
+    return null;
+  }
+
   findByStripeSessionId(sessionId: string): OrderRecord | null {
     for (const order of this.ordersById.values()) {
       if (order.stripeSessionId === sessionId) {

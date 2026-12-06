@@ -18,6 +18,7 @@ import {
   MockPaymentProvider,
   type PaymentGateway,
 } from "../../src/commerce/payment-gateway";
+import { MemoryReviewRepository } from "../../src/commerce/review-repository";
 import type { WebhookEventProcessor } from "../../src/commerce/stripe-webhook";
 import { MemoryWebhookEventProcessor } from "../../src/commerce/webhook-processor";
 import type { CreateLoggerOptions } from "../../src/logging/logger";
@@ -83,6 +84,11 @@ export function createTestAppBundle(options: CreateTestAppBundleOptions = {}) {
     coupons,
     outbox: outboxStore,
   });
+  const reviews = new MemoryReviewRepository({
+    users,
+    products,
+    orders,
+  });
   const paymentGateway = options.paymentGateway ?? new MockPaymentProvider();
   const webhookProcessor =
     options.webhookProcessor ??
@@ -128,6 +134,7 @@ export function createTestAppBundle(options: CreateTestAppBundleOptions = {}) {
       carts,
       coupons,
       orders,
+      reviews,
       paymentGateway,
       stripeWebhookSecret:
         options.stripeWebhookSecret ?? "whsec_unit_test_secret_123456",
@@ -150,6 +157,7 @@ export function createTestAppBundle(options: CreateTestAppBundleOptions = {}) {
     carts,
     coupons,
     orders,
+    reviews,
     outboxStore,
     paymentGateway,
     productCache,

@@ -11,6 +11,7 @@ import { MySqlCartRepository } from "./commerce/cart-repository";
 import { MySqlCouponRepository } from "./commerce/coupon-repository";
 import { MySqlOrderRepository } from "./commerce/order-repository";
 import { createPaymentGateway } from "./commerce/payment-gateway";
+import { MySqlReviewRepository } from "./commerce/review-repository";
 import { MySqlWebhookEventProcessor } from "./commerce/webhook-processor";
 import { ConfigValidationError, loadConfig } from "./config/env";
 import { createDb } from "./db";
@@ -58,6 +59,7 @@ const products = new MySqlProductRepository(db);
 const carts = new MySqlCartRepository(db);
 const coupons = new MySqlCouponRepository(db);
 const orders = new MySqlOrderRepository(db);
+const reviews = new MySqlReviewRepository(db);
 const paymentGateway = createPaymentGateway(config.payments, config.appUrl);
 const webhookProcessor = new MySqlWebhookEventProcessor(db);
 const productCache = createProductCache({
@@ -89,6 +91,7 @@ const app = createApp({
     carts,
     coupons,
     orders,
+    reviews,
     paymentGateway,
     stripeWebhookSecret: config.payments.stripeWebhookSecret,
     webhookProcessor,
