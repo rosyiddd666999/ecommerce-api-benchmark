@@ -18,6 +18,7 @@ import {
   type PaymentGateway,
 } from "../../src/commerce/payment-gateway";
 import type { WebhookEventProcessor } from "../../src/commerce/stripe-webhook";
+import { MemoryWebhookEventProcessor } from "../../src/commerce/webhook-processor";
 import type { CreateLoggerOptions } from "../../src/logging/logger";
 import { createLogger } from "../../src/logging/logger";
 import { MemoryMediaStorage } from "../../src/media/storage";
@@ -80,6 +81,8 @@ export function createTestAppBundle(options: CreateTestAppBundleOptions = {}) {
     coupons,
   });
   const paymentGateway = options.paymentGateway ?? new MockPaymentProvider();
+  const webhookProcessor =
+    options.webhookProcessor ?? new MemoryWebhookEventProcessor(orders);
 
   const jwt = createJwtService({
     accessSecret: "unit-test-access-secret-value-32-chars",
@@ -124,7 +127,7 @@ export function createTestAppBundle(options: CreateTestAppBundleOptions = {}) {
       paymentGateway,
       stripeWebhookSecret:
         options.stripeWebhookSecret ?? "whsec_unit_test_secret_123456",
-      webhookProcessor: options.webhookProcessor,
+      webhookProcessor,
       shippingFlatIdr: options.shippingFlatIdr ?? 15_000,
     },
     rateLimit: options.rateLimitConfig
