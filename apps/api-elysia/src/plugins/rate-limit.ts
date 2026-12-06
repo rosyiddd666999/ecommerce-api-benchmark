@@ -12,7 +12,9 @@ export interface RateLimitPluginOptions {
   config: RateLimitConfig;
   store: RateLimitStore;
   trustProxy?: boolean;
-  resolveUserId?: (context: unknown) => number | string | undefined;
+  resolveUserId?: (
+    context: unknown,
+  ) => Promise<number | string | undefined> | number | string | undefined;
 }
 
 function defaultResolveUserId(context: unknown): number | string | undefined {
@@ -48,7 +50,7 @@ export function createRateLimitPlugin(options: RateLimitPluginOptions) {
 
       let identifier: string;
       if (rule.keyType === "user") {
-        const userId = resolveUserId(context);
+        const userId = await resolveUserId(context);
         if (userId === undefined) {
           // Public non-auth/non-product /api/v1/* endpoints (e.g. categories, /api/v1)
           // are not user-authenticated; skip "api" tier unless authenticated or orders tier.
