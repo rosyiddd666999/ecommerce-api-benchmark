@@ -117,6 +117,8 @@ function createUnconfiguredOrderRepository(): OrderRepository {
     checkout: async () => unconfigured(),
     attachPaymentSession: async () => unconfigured(),
     compensateFailedPaymentInit: async () => unconfigured(),
+    cancelOrder: async () => unconfigured(),
+    advanceStatus: async () => unconfigured(),
     listByUser: async () => unconfigured(),
     findByIdForViewer: async () => unconfigured(),
   };
