@@ -5,6 +5,14 @@ export interface SecurityPluginOptions {
   allowedOrigins: string[];
 }
 
+export function applySecurityHeaders(
+  headers: Record<string, string | number | undefined>,
+): void {
+  headers["x-content-type-options"] = "nosniff";
+  headers["x-frame-options"] = "DENY";
+  headers["referrer-policy"] = "strict-origin-when-cross-origin";
+}
+
 export function createSecurityPlugin(options: SecurityPluginOptions) {
   const allowedSet = new Set(options.allowedOrigins);
 
@@ -34,8 +42,6 @@ export function createSecurityPlugin(options: SecurityPluginOptions) {
       }),
     )
     .onAfterHandle({ as: "global" }, ({ set }) => {
-      set.headers["x-content-type-options"] = "nosniff";
-      set.headers["x-frame-options"] = "DENY";
-      set.headers["referrer-policy"] = "strict-origin-when-cross-origin";
+      applySecurityHeaders(set.headers);
     });
 }
