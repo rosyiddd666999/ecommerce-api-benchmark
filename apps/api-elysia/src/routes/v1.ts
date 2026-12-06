@@ -6,6 +6,7 @@ import type { CartRepository } from "../commerce/cart-repository";
 import type { CouponRepository } from "../commerce/coupon-repository";
 import type { OrderRepository } from "../commerce/order-repository";
 import type { PaymentGateway } from "../commerce/payment-gateway";
+import type { ReviewRepository } from "../commerce/review-repository";
 import type {
   StripeWebhookVerifier,
   WebhookEventProcessor,
@@ -18,6 +19,7 @@ import { createCategoriesRoutesPlugin } from "./categories";
 import { createCouponsRoutesPlugin } from "./coupons";
 import { createOrdersRoutesPlugin } from "./orders";
 import { createProductsRoutesPlugin } from "./products";
+import { createReviewsRoutesPlugin } from "./reviews";
 import { createUsersRoutesPlugin } from "./users";
 import { createWebhooksRoutesPlugin } from "./webhooks";
 
@@ -29,6 +31,7 @@ export interface ApiV1Deps extends AuthRoutesDeps {
   carts: CartRepository;
   coupons: CouponRepository;
   orders: OrderRepository;
+  reviews: ReviewRepository;
   paymentGateway: PaymentGateway;
   webhookVerifier: StripeWebhookVerifier;
   webhookProcessor: WebhookEventProcessor;
@@ -118,6 +121,14 @@ export function createApiV1Plugin(deps: ApiV1Deps) {
         webhookProcessor: deps.webhookProcessor,
         productCache: deps.productCache,
         logger: deps.logger,
+      }),
+    )
+    .use(
+      createReviewsRoutesPlugin({
+        reviews: deps.reviews,
+        productCache: deps.productCache,
+        users: deps.users,
+        jwt: deps.jwt,
       }),
     );
 }
