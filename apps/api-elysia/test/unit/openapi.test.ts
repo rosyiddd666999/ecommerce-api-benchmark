@@ -59,6 +59,19 @@ describe("OpenAPI spec and /docs UI", () => {
       "/api/v1/products/{id}/images/presign",
       "/api/v1/products/{id}/images/confirm",
       "/api/v1/products/{id}/images",
+      "/api/v1/cart",
+      "/api/v1/cart/items",
+      "/api/v1/cart/items/{id}",
+      "/api/v1/coupons",
+      "/api/v1/coupons/{id}",
+      "/api/v1/coupons/validate",
+      "/api/v1/orders",
+      "/api/v1/orders/{id}",
+      "/api/v1/orders/{id}/cancel",
+      "/api/v1/orders/{id}/status",
+      "/api/v1/webhooks/stripe",
+      "/api/v1/products/{id}/reviews",
+      "/api/v1/reviews/{id}",
     ]) {
       expect(normalizedPaths.has(expectedPath)).toBe(true);
     }
@@ -81,6 +94,30 @@ describe("OpenAPI spec and /docs UI", () => {
     expect(
       getSpecByPath("/api/v1/products/{id}/images/presign")?.post?.security,
     ).toEqual([{ bearerAuth: [] }]);
+    expect(getSpecByPath("/api/v1/cart")?.get?.security).toEqual([
+      { bearerAuth: [] },
+    ]);
+    expect(getSpecByPath("/api/v1/coupons/validate")?.post?.security).toEqual([
+      { bearerAuth: [] },
+    ]);
+    expect(getSpecByPath("/api/v1/orders")?.post?.security).toEqual([
+      { bearerAuth: [] },
+    ]);
+    expect(getSpecByPath("/api/v1/orders/{id}/cancel")?.post?.security).toEqual(
+      [{ bearerAuth: [] }],
+    );
+    expect(
+      getSpecByPath("/api/v1/orders/{id}/status")?.patch?.security,
+    ).toEqual([{ bearerAuth: [] }]);
+    expect(
+      getSpecByPath("/api/v1/products/{id}/reviews")?.post?.security,
+    ).toEqual([{ bearerAuth: [] }]);
+    expect(getSpecByPath("/api/v1/reviews/{id}")?.patch?.security).toEqual([
+      { bearerAuth: [] },
+    ]);
+    expect(
+      getSpecByPath("/api/v1/webhooks/stripe")?.post?.security,
+    ).toBeUndefined();
   });
 
   it("renders the OpenAPI documentation UI at GET /docs", async () => {
