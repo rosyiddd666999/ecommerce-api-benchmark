@@ -97,7 +97,7 @@ describe("Integration: Redis product cache-aside", () => {
 
       // Verify Redis key exists for detail
       const rawDetail = await redis.get(
-        `${keyPrefix}:products:detail:${productId}`,
+        `${keyPrefix}:c0:products:detail:${productId}`,
       );
       expect(rawDetail).not.toBeNull();
 

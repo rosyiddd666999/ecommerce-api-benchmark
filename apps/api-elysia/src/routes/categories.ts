@@ -1,6 +1,7 @@
 import { Elysia, t } from "elysia";
 import { createAuthGuards } from "../auth/guards";
 import type { JwtService } from "../auth/jwt";
+import type { ProductCache } from "../cache/product-cache";
 import {
   type CategoryRepository,
   toPublicCategory,
@@ -10,6 +11,7 @@ import type { UserRepository } from "../users/repository";
 
 export interface CategoriesRoutesDeps {
   categories: CategoryRepository;
+  productCache?: ProductCache;
   users: UserRepository;
   jwt: JwtService;
   publicAssetBaseUrl: string;
@@ -117,6 +119,7 @@ export function createCategoriesRoutesPlugin(deps: CategoriesRoutesDeps) {
           name: body.name,
           imageKey: body.image_key,
         });
+        await deps.productCache?.invalidateAllCatalog();
         set.status = 201;
 
         return {
@@ -162,6 +165,7 @@ export function createCategoriesRoutesPlugin(deps: CategoriesRoutesDeps) {
           name: body.name,
           imageKey: body.image_key,
         });
+        await deps.productCache?.invalidateAllCatalog();
 
         return {
           data: toPublicCategory(updated, deps.publicAssetBaseUrl),
@@ -193,6 +197,7 @@ export function createCategoriesRoutesPlugin(deps: CategoriesRoutesDeps) {
       async ({ params, set }) => {
         assertPositiveIntegerId(params.id);
         await deps.categories.delete(params.id);
+        await deps.productCache?.invalidateAllCatalog();
         set.status = 204;
       },
       {
