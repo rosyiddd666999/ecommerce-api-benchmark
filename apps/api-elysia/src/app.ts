@@ -1,6 +1,10 @@
 import { Elysia } from "elysia";
 import { createHealthPlugin } from "./health/plugin";
 import type { ReadinessProbes } from "./health/readiness";
+import {
+  createErrorHandlerPlugin,
+  type ErrorHandlerPluginOptions,
+} from "./plugins/error-handler";
 import { createSecurityPlugin } from "./plugins/security";
 import { createApiV1Plugin } from "./routes/v1";
 
@@ -9,6 +13,7 @@ export interface CreateAppOptions {
   trustProxy?: boolean;
   readinessProbes?: ReadinessProbes;
   readinessTimeoutMs?: number;
+  onUnexpectedError?: ErrorHandlerPluginOptions["onUnexpectedError"];
 }
 
 const DEFAULT_ALLOWED_ORIGINS = ["http://localhost:3001"];
@@ -21,6 +26,11 @@ export function createApp(options: CreateAppOptions = {}) {
 
   return new Elysia({ name: "niche-ecommerce-api" })
     .use(createSecurityPlugin({ allowedOrigins }))
+    .use(
+      createErrorHandlerPlugin({
+        onUnexpectedError: options.onUnexpectedError,
+      }),
+    )
     .use(
       createHealthPlugin({
         readinessProbes: options.readinessProbes,
