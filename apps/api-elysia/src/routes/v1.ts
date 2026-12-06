@@ -48,6 +48,7 @@ export function createApiV1Plugin(deps: ApiV1Deps) {
     .use(
       createCategoriesRoutesPlugin({
         categories: deps.categories,
+        productCache: deps.productCache,
         users: deps.users,
         jwt: deps.jwt,
         publicAssetBaseUrl: deps.publicAssetBaseUrl,

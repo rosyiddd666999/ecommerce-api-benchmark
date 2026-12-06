@@ -153,6 +153,7 @@ export interface ProductCache {
   setDetail(product: PublicProduct): Promise<void>;
   invalidateProduct(productId: number): Promise<void>;
   invalidateAllLists(): Promise<void>;
+  invalidateAllCatalog(): Promise<void>;
 }
 
 const DEFAULT_LIST_TTL_SECONDS = 60;
@@ -183,18 +184,28 @@ export function createProductCache(options: ProductCacheOptions): ProductCache {
   const listTtl = options.listTtlSeconds ?? DEFAULT_LIST_TTL_SECONDS;
   const detailTtl = options.detailTtlSeconds ?? DEFAULT_DETAIL_TTL_SECONDS;
   const listVersionKey = `${prefix}:products:list:v`;
+  const catalogEpochKey = `${prefix}:catalog:v`;
 
   const getListVersion = async (): Promise<string> => {
     const raw = await options.store.get(listVersionKey);
     return raw ?? "0";
   };
 
-  const detailKey = (id: number) => `${prefix}:products:detail:${id}`;
+  const getCatalogEpoch = async (): Promise<string> => {
+    const raw = await options.store.get(catalogEpochKey);
+    return raw ?? "0";
+  };
+
+  const detailKey = (epoch: string, id: number) =>
+    `${prefix}:c${epoch}:products:detail:${id}`;
 
   return {
     async getList(query) {
-      const version = await getListVersion();
-      const key = `${prefix}:products:list:v${version}:${buildCanonicalListSignature(query)}`;
+      const [epoch, version] = await Promise.all([
+        getCatalogEpoch(),
+        getListVersion(),
+      ]);
+      const key = `${prefix}:c${epoch}:products:list:v${version}:${buildCanonicalListSignature(query)}`;
       const raw = await options.store.get(key);
       if (!raw) {
         options.onCacheEvent?.("miss", "list");
@@ -212,13 +223,17 @@ export function createProductCache(options: ProductCacheOptions): ProductCache {
     },
 
     async setList(query, payload) {
-      const version = await getListVersion();
-      const key = `${prefix}:products:list:v${version}:${buildCanonicalListSignature(query)}`;
+      const [epoch, version] = await Promise.all([
+        getCatalogEpoch(),
+        getListVersion(),
+      ]);
+      const key = `${prefix}:c${epoch}:products:list:v${version}:${buildCanonicalListSignature(query)}`;
       await options.store.set(key, JSON.stringify(payload), listTtl);
     },
 
     async getDetail(productId) {
-      const raw = await options.store.get(detailKey(productId));
+      const epoch = await getCatalogEpoch();
+      const raw = await options.store.get(detailKey(epoch, productId));
       if (!raw) {
         options.onCacheEvent?.("miss", "detail");
         return null;
@@ -242,22 +257,31 @@ export function createProductCache(options: ProductCacheOptions): ProductCache {
       if (!product.active) {
         return;
       }
+      const epoch = await getCatalogEpoch();
       await options.store.set(
-        detailKey(product.id),
+        detailKey(epoch, product.id),
         JSON.stringify(product),
         detailTtl,
       );
     },
 
     async invalidateProduct(productId) {
+      const epoch = await getCatalogEpoch();
       await Promise.all([
-        options.store.del(detailKey(productId)),
+        options.store.del(detailKey(epoch, productId)),
         options.store.incr(listVersionKey),
       ]);
     },
 
     async invalidateAllLists() {
       await options.store.incr(listVersionKey);
+    },
+
+    async invalidateAllCatalog() {
+      await Promise.all([
+        options.store.incr(catalogEpochKey),
+        options.store.incr(listVersionKey),
+      ]);
     },
   };
 }

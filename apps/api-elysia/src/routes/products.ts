@@ -260,6 +260,7 @@ export function createProductsRoutesPlugin(deps: ProductsRoutesDeps) {
           colors: body.colors,
           active: body.active,
         });
+        await deps.productCache?.invalidateAllLists();
         set.status = 201;
 
         return {
@@ -334,6 +335,7 @@ export function createProductsRoutesPlugin(deps: ProductsRoutesDeps) {
           colors: body.colors,
           active: body.active,
         });
+        await deps.productCache?.invalidateProduct(params.id);
 
         return {
           data: toPublicProduct(updated, deps.publicAssetBaseUrl),
@@ -377,6 +379,7 @@ export function createProductsRoutesPlugin(deps: ProductsRoutesDeps) {
       async ({ params, set }) => {
         assertInteger(params.id, "params.id", 1);
         await deps.products.softDelete(params.id);
+        await deps.productCache?.invalidateProduct(params.id);
         set.status = 204;
       },
       {
