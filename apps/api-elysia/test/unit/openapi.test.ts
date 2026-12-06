@@ -34,33 +34,53 @@ describe("OpenAPI spec and /docs UI", () => {
     });
 
     const paths = Object.keys(spec.paths);
+    const normalizedPaths = new Set(
+      paths.map((p) => (p.length > 1 ? p.replace(/\/+$/, "") : p)),
+    );
+    const getSpecByPath = (targetPath: string) =>
+      spec.paths[targetPath] ??
+      spec.paths[`${targetPath}/`] ??
+      spec.paths[targetPath.replace(/\/+$/, "")];
+
     for (const expectedPath of [
       "/health",
       "/ready",
-      "/api/v1/",
+      "/api/v1",
       "/api/v1/auth/register",
       "/api/v1/auth/login",
       "/api/v1/auth/refresh",
       "/api/v1/auth/logout",
       "/api/v1/auth/me",
       "/api/v1/users/me",
+      "/api/v1/categories",
+      "/api/v1/categories/{id}",
+      "/api/v1/products",
+      "/api/v1/products/{id}",
+      "/api/v1/products/{id}/images/presign",
+      "/api/v1/products/{id}/images/confirm",
+      "/api/v1/products/{id}/images",
     ]) {
-      // Elysia OpenAPI may normalize /api/v1/ vs /api/v1; check exact or trimmed
-      const hasPath =
-        paths.includes(expectedPath) ||
-        paths.includes(expectedPath.replace(/\/$/, ""));
-      expect(hasPath).toBe(true);
+      expect(normalizedPaths.has(expectedPath)).toBe(true);
     }
 
-    expect(spec.paths["/api/v1/auth/me"]?.get?.security).toEqual([
+    expect(getSpecByPath("/api/v1/auth/me")?.get?.security).toEqual([
       { bearerAuth: [] },
     ]);
-    expect(spec.paths["/api/v1/auth/logout"]?.post?.security).toEqual([
+    expect(getSpecByPath("/api/v1/auth/logout")?.post?.security).toEqual([
       { bearerAuth: [] },
     ]);
-    expect(spec.paths["/api/v1/users/me"]?.patch?.security).toEqual([
+    expect(getSpecByPath("/api/v1/users/me")?.patch?.security).toEqual([
       { bearerAuth: [] },
     ]);
+    expect(getSpecByPath("/api/v1/categories")?.post?.security).toEqual([
+      { bearerAuth: [] },
+    ]);
+    expect(getSpecByPath("/api/v1/products")?.post?.security).toEqual([
+      { bearerAuth: [] },
+    ]);
+    expect(
+      getSpecByPath("/api/v1/products/{id}/images/presign")?.post?.security,
+    ).toEqual([{ bearerAuth: [] }]);
   });
 
   it("renders the OpenAPI documentation UI at GET /docs", async () => {
