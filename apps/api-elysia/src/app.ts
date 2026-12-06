@@ -1,4 +1,6 @@
 import { Elysia } from "elysia";
+import { extractBearerToken } from "./auth/guards";
+import type { JwtService } from "./auth/jwt";
 import { createHealthPlugin } from "./health/plugin";
 import type { ReadinessProbes } from "./health/readiness";
 import {
@@ -33,6 +35,7 @@ export interface CreateAppOptions {
   allowedOrigins?: string[];
   trustProxy?: boolean;
   logger?: AppLogger;
+  jwt?: JwtService;
   rateLimit?: CreateAppRateLimitOptions;
   readinessProbes?: ReadinessProbes;
   readinessTimeoutMs?: number;
@@ -66,6 +69,27 @@ export function createApp(options: CreateAppOptions = {}) {
     store: new MemoryRateLimitStore(),
   };
 
+  const resolveUserId =
+    rateLimit.resolveUserId ??
+    (options.jwt
+      ? async (ctx: unknown) => {
+          const request = (ctx as { request?: Request }).request;
+          if (!request) {
+            return undefined;
+          }
+          const token = extractBearerToken(request);
+          if (!token) {
+            return undefined;
+          }
+          try {
+            const claims = await options.jwt?.verifyAccessToken(token);
+            return claims?.userId;
+          } catch {
+            return undefined;
+          }
+        }
+      : undefined);
+
   return new Elysia({ name: "niche-ecommerce-api" })
     .use(
       createRequestLoggerPlugin({
@@ -84,7 +108,7 @@ export function createApp(options: CreateAppOptions = {}) {
         config: rateLimit.config,
         store: rateLimit.store,
         trustProxy: options.trustProxy,
-        resolveUserId: rateLimit.resolveUserId,
+        resolveUserId,
       }),
     )
     .use(
