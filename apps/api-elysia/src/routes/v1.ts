@@ -5,6 +5,7 @@ import type { ProductRepository } from "../catalog/product-repository";
 import type { CartRepository } from "../commerce/cart-repository";
 import type { CouponRepository } from "../commerce/coupon-repository";
 import type { OrderRepository } from "../commerce/order-repository";
+import type { PaymentGateway } from "../commerce/payment-gateway";
 import type { MediaStorage } from "../media/storage";
 import { type AuthRoutesDeps, createAuthRoutesPlugin } from "./auth";
 import { createCartRoutesPlugin } from "./cart";
@@ -22,6 +23,7 @@ export interface ApiV1Deps extends AuthRoutesDeps {
   carts: CartRepository;
   coupons: CouponRepository;
   orders: OrderRepository;
+  paymentGateway: PaymentGateway;
   shippingFlatIdr: number;
   productCache?: ProductCache;
   mediaStorage?: MediaStorage;
@@ -94,6 +96,7 @@ export function createApiV1Plugin(deps: ApiV1Deps) {
     .use(
       createOrdersRoutesPlugin({
         orders: deps.orders,
+        paymentGateway: deps.paymentGateway,
         productCache: deps.productCache,
         users: deps.users,
         jwt: deps.jwt,

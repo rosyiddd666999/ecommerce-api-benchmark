@@ -9,6 +9,10 @@ import type { ProductRepository } from "./catalog/product-repository";
 import type { CartRepository } from "./commerce/cart-repository";
 import type { CouponRepository } from "./commerce/coupon-repository";
 import type { OrderRepository } from "./commerce/order-repository";
+import {
+  MockPaymentProvider,
+  type PaymentGateway,
+} from "./commerce/payment-gateway";
 import { ServiceUnavailableError } from "./errors/app-error";
 import { createHealthPlugin } from "./health/plugin";
 import type { ReadinessProbes } from "./health/readiness";
@@ -59,6 +63,7 @@ export interface CreateAppCommerceOptions {
   carts: CartRepository;
   coupons?: CouponRepository;
   orders?: OrderRepository;
+  paymentGateway?: PaymentGateway;
   shippingFlatIdr?: number;
 }
 
@@ -101,6 +106,8 @@ function createUnconfiguredOrderRepository(): OrderRepository {
 
   return {
     checkout: async () => unconfigured(),
+    attachPaymentSession: async () => unconfigured(),
+    compensateFailedPaymentInit: async () => unconfigured(),
     listByUser: async () => unconfigured(),
     findByIdForViewer: async () => unconfigured(),
   };
@@ -268,6 +275,8 @@ export function createApp(options: CreateAppOptions = {}) {
         carts: commerceDeps.carts,
         coupons: commerceDeps.coupons ?? createUnconfiguredCouponRepository(),
         orders: commerceDeps.orders ?? createUnconfiguredOrderRepository(),
+        paymentGateway:
+          commerceDeps.paymentGateway ?? new MockPaymentProvider(),
         shippingFlatIdr: commerceDeps.shippingFlatIdr ?? 15_000,
         trustProxy: options.trustProxy ?? false,
       }),

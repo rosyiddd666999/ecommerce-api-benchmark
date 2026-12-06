@@ -4,14 +4,21 @@ import type { JwtService } from "../auth/jwt";
 import type { ProductCache } from "../cache/product-cache";
 import {
   type OrderRepository,
+  type PaymentCheckoutMetadata,
   toPublicOrder,
 } from "../commerce/order-repository";
-import { NotFoundAppError, ValidationAppError } from "../errors/app-error";
+import type { PaymentGateway } from "../commerce/payment-gateway";
+import {
+  NotFoundAppError,
+  ServiceUnavailableError,
+  ValidationAppError,
+} from "../errors/app-error";
 import type { UserRepository } from "../users/repository";
 import { PaginationMetaSchema } from "./products";
 
 export interface OrdersRoutesDeps {
   orders: OrderRepository;
+  paymentGateway: PaymentGateway;
   productCache?: ProductCache;
   users: UserRepository;
   jwt: JwtService;
@@ -132,8 +139,44 @@ export function createOrdersRoutesPlugin(deps: OrdersRoutesDeps) {
           ),
         );
 
-        set.status = 201;
         const { order } = result;
+        let paymentSession: PaymentCheckoutMetadata;
+        try {
+          const customer = await deps.users.findById(auth.userId);
+          paymentSession = await deps.paymentGateway.createCheckoutSession({
+            orderId: order.id,
+            userId: auth.userId,
+            amountIdr: order.total,
+            customerEmail: customer?.email,
+            items: order.items.map((item) => ({
+              title: item.productTitle,
+              quantity: item.quantity,
+              unitAmountIdr: item.unitPrice,
+            })),
+            discountIdr: order.discount,
+            taxIdr: order.tax,
+            shippingIdr: order.shippingPrice,
+          });
+          await deps.orders.attachPaymentSession(
+            order.id,
+            paymentSession.session_id,
+          );
+        } catch (error) {
+          const restoredIds = await deps.orders.compensateFailedPaymentInit(
+            order.id,
+          );
+          await Promise.all(
+            restoredIds.map((productId) =>
+              deps.productCache?.invalidateProduct(productId),
+            ),
+          );
+          throw new ServiceUnavailableError(
+            "Unable to initialize payment session; order was cancelled",
+            { cause: error },
+          );
+        }
+
+        set.status = 201;
         return {
           data: {
             id: order.id,
@@ -144,11 +187,7 @@ export function createOrdersRoutesPlugin(deps: OrdersRoutesDeps) {
             tax: order.tax,
             shipping_price: order.shippingPrice,
             total: order.total,
-            payment: {
-              provider: "mock" as const,
-              checkout_url: `/api/v1/payments/mock/checkout/${order.id}`,
-              session_id: `mock_pending_${order.id}`,
-            },
+            payment: paymentSession,
           },
         };
       },

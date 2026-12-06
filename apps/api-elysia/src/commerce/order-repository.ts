@@ -150,6 +150,8 @@ export interface OrderCheckoutResult {
 
 export interface OrderRepository {
   checkout(input: CheckoutOrderInput): Promise<OrderCheckoutResult>;
+  attachPaymentSession(orderId: number, sessionId: string): Promise<void>;
+  compensateFailedPaymentInit(orderId: number): Promise<number[]>;
   listByUser(
     userId: number,
     query: OrderListQuery,
@@ -647,6 +649,84 @@ export class MySqlOrderRepository implements OrderRepository {
     };
   }
 
+  async attachPaymentSession(
+    orderId: number,
+    sessionId: string,
+  ): Promise<void> {
+    await this.db
+      .update(orders)
+      .set({ stripeSessionId: sessionId })
+      .where(eq(orders.id, orderId));
+  }
+
+  async compensateFailedPaymentInit(orderId: number): Promise<number[]> {
+    return this.db.transaction(async (tx) => {
+      const [orderRow] = await tx
+        .select({ id: orders.id, status: orders.status })
+        .from(orders)
+        .where(eq(orders.id, orderId))
+        .limit(1)
+        .for("update");
+
+      if (orderRow?.status !== "pending") {
+        return [];
+      }
+
+      const items = await tx
+        .select({
+          productId: orderItems.productId,
+          quantity: orderItems.quantity,
+        })
+        .from(orderItems)
+        .where(eq(orderItems.orderId, orderId));
+
+      const qtyByProductId = new Map<number, number>();
+      for (const item of items) {
+        if (item.productId !== null) {
+          qtyByProductId.set(
+            item.productId,
+            (qtyByProductId.get(item.productId) ?? 0) + item.quantity,
+          );
+        }
+      }
+
+      const sortedProductIds = Array.from(qtyByProductId.keys()).sort(
+        (a, b) => a - b,
+      );
+
+      if (sortedProductIds.length > 0) {
+        await tx
+          .select({ id: products.id })
+          .from(products)
+          .where(inArray(products.id, sortedProductIds))
+          .orderBy(products.id)
+          .for("update");
+
+        for (const productId of sortedProductIds) {
+          const restoreQty = qtyByProductId.get(productId) ?? 0;
+          await tx
+            .update(products)
+            .set({
+              quantity: sql`${products.quantity} + ${restoreQty}`,
+              sold: sql`GREATEST(0, CAST(${products.sold} AS SIGNED) - ${restoreQty})`,
+            })
+            .where(eq(products.id, productId));
+        }
+      }
+
+      await tx
+        .update(orders)
+        .set({
+          status: "cancelled",
+          paymentStatus: "failed",
+          cancelledAt: new Date(),
+        })
+        .where(eq(orders.id, orderId));
+
+      return sortedProductIds;
+    });
+  }
+
   async listByUser(
     userId: number,
     query: OrderListQuery,
@@ -898,6 +978,54 @@ export class MemoryOrderRepository implements OrderRepository {
       order: record,
       touchedProductIds: sortedProductIds,
     };
+  }
+
+  async attachPaymentSession(
+    orderId: number,
+    sessionId: string,
+  ): Promise<void> {
+    const existing = this.ordersById.get(orderId);
+    if (!existing) {
+      return;
+    }
+    this.ordersById.set(orderId, {
+      ...existing,
+      stripeSessionId: sessionId,
+    });
+  }
+
+  async compensateFailedPaymentInit(orderId: number): Promise<number[]> {
+    const existing = this.ordersById.get(orderId);
+    if (existing?.status !== "pending") {
+      return [];
+    }
+
+    const qtyByProductId = new Map<number, number>();
+    for (const item of existing.items) {
+      if (item.productId !== null) {
+        qtyByProductId.set(
+          item.productId,
+          (qtyByProductId.get(item.productId) ?? 0) + item.quantity,
+        );
+      }
+    }
+
+    const sortedProductIds = Array.from(qtyByProductId.keys()).sort(
+      (a, b) => a - b,
+    );
+    for (const productId of sortedProductIds) {
+      const restoreQty = qtyByProductId.get(productId) ?? 0;
+      this.deps.products.adjustStockAndSold(productId, restoreQty, -restoreQty);
+    }
+
+    this.ordersById.set(orderId, {
+      ...existing,
+      status: "cancelled",
+      paymentStatus: "failed",
+      cancelledAt: new Date(),
+    });
+
+    return sortedProductIds;
   }
 
   async listByUser(

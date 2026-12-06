@@ -13,6 +13,10 @@ import { MemoryProductRepository } from "../../src/catalog/product-repository";
 import { MemoryCartRepository } from "../../src/commerce/cart-repository";
 import { MemoryCouponRepository } from "../../src/commerce/coupon-repository";
 import { MemoryOrderRepository } from "../../src/commerce/order-repository";
+import {
+  MockPaymentProvider,
+  type PaymentGateway,
+} from "../../src/commerce/payment-gateway";
 import type { CreateLoggerOptions } from "../../src/logging/logger";
 import { createLogger } from "../../src/logging/logger";
 import { MemoryMediaStorage } from "../../src/media/storage";
@@ -26,6 +30,7 @@ export interface CreateTestAppBundleOptions {
   loggerOptions?: CreateLoggerOptions;
   trustProxy?: boolean;
   shippingFlatIdr?: number;
+  paymentGateway?: PaymentGateway;
 }
 
 /**
@@ -71,6 +76,7 @@ export function createTestAppBundle(options: CreateTestAppBundleOptions = {}) {
     carts,
     coupons,
   });
+  const paymentGateway = options.paymentGateway ?? new MockPaymentProvider();
 
   const jwt = createJwtService({
     accessSecret: "unit-test-access-secret-value-32-chars",
@@ -112,6 +118,7 @@ export function createTestAppBundle(options: CreateTestAppBundleOptions = {}) {
       carts,
       coupons,
       orders,
+      paymentGateway,
       shippingFlatIdr: options.shippingFlatIdr ?? 15_000,
     },
     rateLimit: options.rateLimitConfig
@@ -130,6 +137,7 @@ export function createTestAppBundle(options: CreateTestAppBundleOptions = {}) {
     carts,
     coupons,
     orders,
+    paymentGateway,
     productCache,
     cacheStore,
     mediaStorage,
