@@ -1,0 +1,76 @@
+import { describe, expect, it } from "bun:test";
+import { createApp } from "../../src/app";
+
+interface OpenApiDocument {
+  openapi: string;
+  info: { title: string; version: string };
+  components?: {
+    securitySchemes?: Record<
+      string,
+      { type: string; scheme?: string; bearerFormat?: string }
+    >;
+  };
+  paths: Record<
+    string,
+    Record<string, { security?: Array<Record<string, unknown>> }>
+  >;
+}
+
+describe("OpenAPI spec and /docs UI", () => {
+  it("exposes valid OpenAPI 3 JSON at GET /openapi.json covering all implemented M1/M2 routes", async () => {
+    const app = createApp();
+    const res = await app.handle(new Request("http://localhost/openapi.json"));
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("application/json");
+
+    const spec = (await res.json()) as OpenApiDocument;
+    expect(spec.openapi).toMatch(/^3\./);
+    expect(spec.info.title).toBe("Niche E-Commerce REST API");
+    expect(spec.components?.securitySchemes?.bearerAuth).toEqual({
+      type: "http",
+      scheme: "bearer",
+      bearerFormat: "JWT",
+    });
+
+    const paths = Object.keys(spec.paths);
+    for (const expectedPath of [
+      "/health",
+      "/ready",
+      "/api/v1/",
+      "/api/v1/auth/register",
+      "/api/v1/auth/login",
+      "/api/v1/auth/refresh",
+      "/api/v1/auth/logout",
+      "/api/v1/auth/me",
+      "/api/v1/users/me",
+    ]) {
+      // Elysia OpenAPI may normalize /api/v1/ vs /api/v1; check exact or trimmed
+      const hasPath =
+        paths.includes(expectedPath) ||
+        paths.includes(expectedPath.replace(/\/$/, ""));
+      expect(hasPath).toBe(true);
+    }
+
+    expect(spec.paths["/api/v1/auth/me"]?.get?.security).toEqual([
+      { bearerAuth: [] },
+    ]);
+    expect(spec.paths["/api/v1/auth/logout"]?.post?.security).toEqual([
+      { bearerAuth: [] },
+    ]);
+    expect(spec.paths["/api/v1/users/me"]?.patch?.security).toEqual([
+      { bearerAuth: [] },
+    ]);
+  });
+
+  it("renders the OpenAPI documentation UI at GET /docs", async () => {
+    const app = createApp();
+    const res = await app.handle(new Request("http://localhost/docs"));
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/html");
+    const html = await res.text();
+    expect(html).toContain("openapi.json");
+    expect(html).toContain("api-reference");
+  });
+});
