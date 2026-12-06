@@ -32,6 +32,7 @@ import {
   type MemoryCouponRepository,
   normalizeCouponCode,
 } from "./coupon-repository";
+import { insertOutboxEvent, type MemoryOutboxStore } from "./outbox";
 
 export type OrderStatus =
   | "pending"
@@ -646,6 +647,19 @@ export class MySqlOrderRepository implements OrderRepository {
           await tx.delete(cartItems).where(eq(cartItems.cartId, cartIdToClear));
         }
 
+        await insertOutboxEvent(tx, {
+          topic: "email.order_created",
+          payload: {
+            order_id: orderId,
+            user_id: input.userId,
+            subtotal,
+            discount,
+            tax,
+            shipping_price: shippingPrice,
+            total,
+          },
+        });
+
         const [insertedOrder] = await tx
           .select()
           .from(orders)
@@ -743,7 +757,12 @@ export class MySqlOrderRepository implements OrderRepository {
   async compensateFailedPaymentInit(orderId: number): Promise<number[]> {
     return this.db.transaction(async (tx) => {
       const [orderRow] = await tx
-        .select({ id: orders.id, status: orders.status })
+        .select({
+          id: orders.id,
+          userId: orders.userId,
+          status: orders.status,
+          total: orders.total,
+        })
         .from(orders)
         .where(eq(orders.id, orderId))
         .limit(1)
@@ -804,6 +823,16 @@ export class MySqlOrderRepository implements OrderRepository {
         })
         .where(eq(orders.id, orderId));
 
+      await insertOutboxEvent(tx, {
+        topic: "email.order_cancelled",
+        payload: {
+          order_id: orderId,
+          user_id: orderRow.userId,
+          total: orderRow.total,
+          reason: "payment_session_init_failed",
+        },
+      });
+
       return sortedProductIds;
     });
   }
@@ -862,6 +891,7 @@ export interface MemoryOrderRepositoryDeps {
   products: MemoryProductRepository;
   carts: MemoryCartRepository;
   coupons: MemoryCouponRepository;
+  outbox?: MemoryOutboxStore;
 }
 
 /**
@@ -1077,6 +1107,19 @@ export class MemoryOrderRepository implements OrderRepository {
       await this.deps.carts.clearCart(input.userId);
     }
 
+    this.deps.outbox?.record({
+      topic: "email.order_created",
+      payload: {
+        order_id: orderId,
+        user_id: input.userId,
+        subtotal,
+        discount,
+        tax,
+        shipping_price: shippingPrice,
+        total,
+      },
+    });
+
     return {
       order: record,
       touchedProductIds: sortedProductIds,
@@ -1127,6 +1170,16 @@ export class MemoryOrderRepository implements OrderRepository {
       status: "cancelled",
       paymentStatus: "failed",
       cancelledAt: new Date(),
+    });
+
+    this.deps.outbox?.record({
+      topic: "email.order_cancelled",
+      payload: {
+        order_id: orderId,
+        user_id: existing.userId,
+        total: existing.total,
+        reason: "payment_session_init_failed",
+      },
     });
 
     return sortedProductIds;
