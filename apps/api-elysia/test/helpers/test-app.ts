@@ -17,6 +17,7 @@ import {
   MockPaymentProvider,
   type PaymentGateway,
 } from "../../src/commerce/payment-gateway";
+import type { WebhookEventProcessor } from "../../src/commerce/stripe-webhook";
 import type { CreateLoggerOptions } from "../../src/logging/logger";
 import { createLogger } from "../../src/logging/logger";
 import { MemoryMediaStorage } from "../../src/media/storage";
@@ -31,6 +32,8 @@ export interface CreateTestAppBundleOptions {
   trustProxy?: boolean;
   shippingFlatIdr?: number;
   paymentGateway?: PaymentGateway;
+  stripeWebhookSecret?: string;
+  webhookProcessor?: WebhookEventProcessor;
 }
 
 /**
@@ -119,6 +122,9 @@ export function createTestAppBundle(options: CreateTestAppBundleOptions = {}) {
       coupons,
       orders,
       paymentGateway,
+      stripeWebhookSecret:
+        options.stripeWebhookSecret ?? "whsec_unit_test_secret_123456",
+      webhookProcessor: options.webhookProcessor,
       shippingFlatIdr: options.shippingFlatIdr ?? 15_000,
     },
     rateLimit: options.rateLimitConfig

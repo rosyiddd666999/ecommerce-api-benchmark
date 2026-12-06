@@ -88,6 +88,7 @@ const app = createApp({
     coupons,
     orders,
     paymentGateway,
+    stripeWebhookSecret: config.payments.stripeWebhookSecret,
     shippingFlatIdr: config.payments.shippingFlatIdr,
   },
   rateLimit: {

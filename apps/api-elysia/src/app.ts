@@ -13,6 +13,12 @@ import {
   MockPaymentProvider,
   type PaymentGateway,
 } from "./commerce/payment-gateway";
+import {
+  CryptoStripeWebhookVerifier,
+  noopWebhookEventProcessor,
+  type StripeWebhookVerifier,
+  type WebhookEventProcessor,
+} from "./commerce/stripe-webhook";
 import { ServiceUnavailableError } from "./errors/app-error";
 import { createHealthPlugin } from "./health/plugin";
 import type { ReadinessProbes } from "./health/readiness";
@@ -64,6 +70,9 @@ export interface CreateAppCommerceOptions {
   coupons?: CouponRepository;
   orders?: OrderRepository;
   paymentGateway?: PaymentGateway;
+  stripeWebhookSecret?: string;
+  webhookVerifier?: StripeWebhookVerifier;
+  webhookProcessor?: WebhookEventProcessor;
   shippingFlatIdr?: number;
 }
 
@@ -277,7 +286,15 @@ export function createApp(options: CreateAppOptions = {}) {
         orders: commerceDeps.orders ?? createUnconfiguredOrderRepository(),
         paymentGateway:
           commerceDeps.paymentGateway ?? new MockPaymentProvider(),
+        webhookVerifier:
+          commerceDeps.webhookVerifier ??
+          new CryptoStripeWebhookVerifier(
+            commerceDeps.stripeWebhookSecret ?? "",
+          ),
+        webhookProcessor:
+          commerceDeps.webhookProcessor ?? noopWebhookEventProcessor,
         shippingFlatIdr: commerceDeps.shippingFlatIdr ?? 15_000,
+        logger,
         trustProxy: options.trustProxy ?? false,
       }),
     )

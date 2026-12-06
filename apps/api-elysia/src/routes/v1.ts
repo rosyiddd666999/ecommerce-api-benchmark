@@ -6,6 +6,11 @@ import type { CartRepository } from "../commerce/cart-repository";
 import type { CouponRepository } from "../commerce/coupon-repository";
 import type { OrderRepository } from "../commerce/order-repository";
 import type { PaymentGateway } from "../commerce/payment-gateway";
+import type {
+  StripeWebhookVerifier,
+  WebhookEventProcessor,
+} from "../commerce/stripe-webhook";
+import type { AppLogger } from "../logging/logger";
 import type { MediaStorage } from "../media/storage";
 import { type AuthRoutesDeps, createAuthRoutesPlugin } from "./auth";
 import { createCartRoutesPlugin } from "./cart";
@@ -14,6 +19,7 @@ import { createCouponsRoutesPlugin } from "./coupons";
 import { createOrdersRoutesPlugin } from "./orders";
 import { createProductsRoutesPlugin } from "./products";
 import { createUsersRoutesPlugin } from "./users";
+import { createWebhooksRoutesPlugin } from "./webhooks";
 
 const API_VERSION = "0.1.0";
 
@@ -24,7 +30,10 @@ export interface ApiV1Deps extends AuthRoutesDeps {
   coupons: CouponRepository;
   orders: OrderRepository;
   paymentGateway: PaymentGateway;
+  webhookVerifier: StripeWebhookVerifier;
+  webhookProcessor: WebhookEventProcessor;
   shippingFlatIdr: number;
+  logger: AppLogger;
   productCache?: ProductCache;
   mediaStorage?: MediaStorage;
   publicAssetBaseUrl: string;
@@ -101,6 +110,14 @@ export function createApiV1Plugin(deps: ApiV1Deps) {
         users: deps.users,
         jwt: deps.jwt,
         shippingFlatIdr: deps.shippingFlatIdr,
+      }),
+    )
+    .use(
+      createWebhooksRoutesPlugin({
+        webhookVerifier: deps.webhookVerifier,
+        webhookProcessor: deps.webhookProcessor,
+        productCache: deps.productCache,
+        logger: deps.logger,
       }),
     );
 }
