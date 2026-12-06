@@ -12,6 +12,7 @@ import { MemoryCategoryRepository } from "../../src/catalog/category-repository"
 import { MemoryProductRepository } from "../../src/catalog/product-repository";
 import { MemoryCartRepository } from "../../src/commerce/cart-repository";
 import { MemoryCouponRepository } from "../../src/commerce/coupon-repository";
+import { MemoryOrderRepository } from "../../src/commerce/order-repository";
 import type { CreateLoggerOptions } from "../../src/logging/logger";
 import { createLogger } from "../../src/logging/logger";
 import { MemoryMediaStorage } from "../../src/media/storage";
@@ -24,6 +25,7 @@ export interface CreateTestAppBundleOptions {
   rateLimitConfig?: RateLimitConfig;
   loggerOptions?: CreateLoggerOptions;
   trustProxy?: boolean;
+  shippingFlatIdr?: number;
 }
 
 /**
@@ -61,6 +63,13 @@ export function createTestAppBundle(options: CreateTestAppBundleOptions = {}) {
       });
       return created;
     },
+  });
+
+  const orders = new MemoryOrderRepository({
+    users,
+    products,
+    carts,
+    coupons,
   });
 
   const jwt = createJwtService({
@@ -102,6 +111,8 @@ export function createTestAppBundle(options: CreateTestAppBundleOptions = {}) {
     commerce: {
       carts,
       coupons,
+      orders,
+      shippingFlatIdr: options.shippingFlatIdr ?? 15_000,
     },
     rateLimit: options.rateLimitConfig
       ? {
@@ -118,6 +129,7 @@ export function createTestAppBundle(options: CreateTestAppBundleOptions = {}) {
     products,
     carts,
     coupons,
+    orders,
     productCache,
     cacheStore,
     mediaStorage,

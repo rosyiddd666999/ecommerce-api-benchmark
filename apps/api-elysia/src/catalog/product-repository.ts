@@ -891,4 +891,42 @@ export class MemoryProductRepository implements ProductRepository {
     this.items.set(id, updated);
     return updated;
   }
+
+  adjustStockAndSold(
+    id: number,
+    quantityDelta: number,
+    soldDelta: number,
+  ): void {
+    const existing = this.items.get(id);
+    if (!existing) {
+      throw new NotFoundAppError("Product not found");
+    }
+    const nextQty = existing.quantity + quantityDelta;
+    if (nextQty < 0) {
+      throw new Error(`Negative stock prevented for product ${id}`);
+    }
+    this.items.set(id, {
+      ...existing,
+      quantity: nextQty,
+      sold: Math.max(0, existing.sold + soldDelta),
+      updatedAt: new Date(),
+    });
+  }
+
+  updateRatingStats(
+    id: number,
+    ratingsAverage: number | null,
+    ratingsQuantity: number,
+  ): void {
+    const existing = this.items.get(id);
+    if (!existing) {
+      return;
+    }
+    this.items.set(id, {
+      ...existing,
+      ratingsAverage,
+      ratingsQuantity,
+      updatedAt: new Date(),
+    });
+  }
 }

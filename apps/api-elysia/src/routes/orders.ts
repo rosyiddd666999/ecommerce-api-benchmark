@@ -1,0 +1,261 @@
+import { Elysia, t } from "elysia";
+import { createAuthGuards } from "../auth/guards";
+import type { JwtService } from "../auth/jwt";
+import type { ProductCache } from "../cache/product-cache";
+import {
+  type OrderRepository,
+  toPublicOrder,
+} from "../commerce/order-repository";
+import { NotFoundAppError, ValidationAppError } from "../errors/app-error";
+import type { UserRepository } from "../users/repository";
+import { PaginationMetaSchema } from "./products";
+
+export interface OrdersRoutesDeps {
+  orders: OrderRepository;
+  productCache?: ProductCache;
+  users: UserRepository;
+  jwt: JwtService;
+  shippingFlatIdr: number;
+}
+
+export const OrderShippingAddressSchema = t.Object(
+  {
+    recipient: t.String({ minLength: 2, maxLength: 150 }),
+    phone: t.String({ minLength: 8, maxLength: 32 }),
+    street: t.String({ minLength: 3, maxLength: 255 }),
+    city: t.String({ minLength: 2, maxLength: 100 }),
+    postal_code: t.String({ minLength: 3, maxLength: 20 }),
+    country: t.String({ minLength: 2, maxLength: 2 }),
+  },
+  { additionalProperties: false },
+);
+
+export const OrderStatusSchema = t.Union([
+  t.Literal("pending"),
+  t.Literal("paid"),
+  t.Literal("processing"),
+  t.Literal("shipped"),
+  t.Literal("delivered"),
+  t.Literal("cancelled"),
+  t.Literal("expired"),
+  t.Literal("refunded"),
+]);
+
+export const PaymentStatusSchema = t.Union([
+  t.Literal("pending"),
+  t.Literal("paid"),
+  t.Literal("failed"),
+  t.Literal("expired"),
+  t.Literal("refunded"),
+]);
+
+export const OrderItemSchema = t.Object({
+  id: t.Number(),
+  product_id: t.Nullable(t.Number()),
+  product_title: t.String(),
+  quantity: t.Number(),
+  color: t.Nullable(t.String()),
+  unit_price: t.Number(),
+  line_total: t.Number(),
+});
+
+export const OrderSchema = t.Object({
+  id: t.Number(),
+  user_id: t.Number(),
+  status: OrderStatusSchema,
+  payment_status: PaymentStatusSchema,
+  subtotal: t.Number(),
+  discount: t.Number(),
+  tax: t.Number(),
+  shipping_price: t.Number(),
+  total: t.Number(),
+  shipping_address: OrderShippingAddressSchema,
+  items: t.Array(OrderItemSchema),
+  created_at: t.String(),
+  paid_at: t.Nullable(t.String()),
+});
+
+export const CheckoutResponseSchema = t.Object({
+  id: t.Number(),
+  status: OrderStatusSchema,
+  payment_status: PaymentStatusSchema,
+  subtotal: t.Number(),
+  discount: t.Number(),
+  tax: t.Number(),
+  shipping_price: t.Number(),
+  total: t.Number(),
+  payment: t.Object({
+    provider: t.Union([t.Literal("mock"), t.Literal("stripe")]),
+    checkout_url: t.String(),
+    session_id: t.String(),
+  }),
+});
+
+const PositiveIntIdParam = t.Object({
+  id: t.Numeric({ minimum: 1 }),
+});
+
+function assertPositiveInt(value: number, path: string): void {
+  if (!Number.isSafeInteger(value) || value < 1) {
+    throw new ValidationAppError("Request validation failed", {
+      details: [{ path, message: "Expected a positive integer" }],
+    });
+  }
+}
+
+export function createOrdersRoutesPlugin(deps: OrdersRoutesDeps) {
+  const guards = createAuthGuards({
+    jwt: deps.jwt,
+    userLookup: deps.users,
+  });
+
+  return new Elysia({ name: "orders-routes", prefix: "/orders" })
+    .use(guards.requireAuth())
+    .post(
+      "/",
+      async ({ auth, body, set }) => {
+        const result = await deps.orders.checkout({
+          userId: auth.userId,
+          items: body.items?.map((item) => ({
+            productId: item.product_id,
+            quantity: item.quantity,
+            color: item.color,
+          })),
+          shippingAddress: body.shipping_address,
+          couponCode: body.coupon_code,
+          shippingFlatIdr: deps.shippingFlatIdr,
+        });
+
+        await Promise.all(
+          result.touchedProductIds.map((productId) =>
+            deps.productCache?.invalidateProduct(productId),
+          ),
+        );
+
+        set.status = 201;
+        const { order } = result;
+        return {
+          data: {
+            id: order.id,
+            status: order.status,
+            payment_status: order.paymentStatus,
+            subtotal: order.subtotal,
+            discount: order.discount,
+            tax: order.tax,
+            shipping_price: order.shippingPrice,
+            total: order.total,
+            payment: {
+              provider: "mock" as const,
+              checkout_url: `/api/v1/payments/mock/checkout/${order.id}`,
+              session_id: `mock_pending_${order.id}`,
+            },
+          },
+        };
+      },
+      {
+        body: t.Object(
+          {
+            items: t.Optional(
+              t.Array(
+                t.Object(
+                  {
+                    product_id: t.Integer({ minimum: 1 }),
+                    quantity: t.Integer({ minimum: 1, maximum: 100 }),
+                    color: t.Optional(t.Nullable(t.String({ maxLength: 50 }))),
+                  },
+                  { additionalProperties: false },
+                ),
+                { minItems: 1, maxItems: 50 },
+              ),
+            ),
+            shipping_address: t.Optional(OrderShippingAddressSchema),
+            coupon_code: t.Optional(t.Nullable(t.String({ maxLength: 50 }))),
+          },
+          { additionalProperties: false },
+        ),
+        response: {
+          201: t.Object({
+            data: CheckoutResponseSchema,
+          }),
+        },
+        detail: {
+          tags: ["Orders"],
+          summary: "Create an order via cart or direct items checkout",
+          security: [{ bearerAuth: [] }],
+        },
+      },
+    )
+    .get(
+      "/",
+      async ({ auth, query }) => {
+        const page = query.page ?? 1;
+        const limit = query.limit ?? 20;
+        assertPositiveInt(page, "query.page");
+        if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+          throw new ValidationAppError("Request validation failed", {
+            details: [
+              {
+                path: "query.limit",
+                message: "limit must be between 1 and 100",
+              },
+            ],
+          });
+        }
+
+        const result = await deps.orders.listByUser(auth.userId, {
+          page,
+          limit,
+        });
+
+        return {
+          data: result.items.map(toPublicOrder),
+          meta: result.meta,
+        };
+      },
+      {
+        query: t.Object({
+          page: t.Optional(t.Numeric({ minimum: 1 })),
+          limit: t.Optional(t.Numeric({ minimum: 1, maximum: 100 })),
+        }),
+        response: {
+          200: t.Object({
+            data: t.Array(OrderSchema),
+            meta: PaginationMetaSchema,
+          }),
+        },
+        detail: {
+          tags: ["Orders"],
+          summary: "List authenticated user's own orders",
+          security: [{ bearerAuth: [] }],
+        },
+      },
+    )
+    .get(
+      "/:id",
+      async ({ auth, params }) => {
+        assertPositiveInt(params.id, "params.id");
+        const order = await deps.orders.findByIdForViewer(params.id, {
+          userId: auth.userId,
+          role: auth.role,
+        });
+        if (!order) {
+          throw new NotFoundAppError("Order not found");
+        }
+
+        return { data: toPublicOrder(order) };
+      },
+      {
+        params: PositiveIntIdParam,
+        response: {
+          200: t.Object({
+            data: OrderSchema,
+          }),
+        },
+        detail: {
+          tags: ["Orders"],
+          summary: "Get an order by ID (owner or admin)",
+          security: [{ bearerAuth: [] }],
+        },
+      },
+    );
+}
