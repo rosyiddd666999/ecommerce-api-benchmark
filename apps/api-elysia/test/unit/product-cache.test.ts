@@ -55,6 +55,8 @@ describe("Product cache-aside (unit)", () => {
       create: (input) => baseRepo.create(input),
       update: (id, input) => baseRepo.update(id, input),
       softDelete: (id) => baseRepo.softDelete(id),
+      attachImage: (id, key, kind) => baseRepo.attachImage(id, key, kind),
+      detachImage: (id, key) => baseRepo.detachImage(id, key),
     };
 
     const events: string[] = [];

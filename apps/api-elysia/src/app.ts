@@ -86,6 +86,8 @@ function createUnconfiguredCatalogOptions(): CreateAppCatalogOptions {
       create: async () => unconfigured(),
       update: async () => unconfigured(),
       softDelete: async () => unconfigured(),
+      attachImage: async () => unconfigured(),
+      detachImage: async () => unconfigured(),
     },
     publicAssetBaseUrl: "http://localhost:9000/ecommerce",
   };
