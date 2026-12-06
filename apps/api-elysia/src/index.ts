@@ -10,6 +10,7 @@ import { MySqlProductRepository } from "./catalog/product-repository";
 import { MySqlCartRepository } from "./commerce/cart-repository";
 import { MySqlCouponRepository } from "./commerce/coupon-repository";
 import { MySqlOrderRepository } from "./commerce/order-repository";
+import { createPaymentGateway } from "./commerce/payment-gateway";
 import { ConfigValidationError, loadConfig } from "./config/env";
 import { createDb } from "./db";
 import { createReadinessResources } from "./health/readiness";
@@ -56,6 +57,7 @@ const products = new MySqlProductRepository(db);
 const carts = new MySqlCartRepository(db);
 const coupons = new MySqlCouponRepository(db);
 const orders = new MySqlOrderRepository(db);
+const paymentGateway = createPaymentGateway(config.payments, config.appUrl);
 const productCache = createProductCache({
   store: new RedisCacheStore(redis, logger),
 });
@@ -85,6 +87,7 @@ const app = createApp({
     carts,
     coupons,
     orders,
+    paymentGateway,
     shippingFlatIdr: config.payments.shippingFlatIdr,
   },
   rateLimit: {

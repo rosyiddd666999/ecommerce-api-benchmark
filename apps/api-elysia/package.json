@@ -24,7 +24,8 @@
     "ioredis": "^6.1.1",
     "jose": "^6.3.0",
     "mysql2": "^3.26.1",
-    "pino": "^10.4.0"
+    "pino": "^10.4.0",
+    "stripe": "^23.2.0"
   },
   "devDependencies": {
     "@elysiajs/eden": "^1.4.9",
