@@ -1,0 +1,8 @@
+[test]
+coverageReporter = ["text", "lcov"]
+coveragePathIgnorePatterns = [
+  "test/**",
+  "scripts/**",
+  "src/db/schema/**",
+  "src/db/seed/**",
+]
