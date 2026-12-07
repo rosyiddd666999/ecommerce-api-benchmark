@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "bun --watch src/index.ts",
     "start": "bun src/index.ts",
-    "start:worker": "echo 'Worker process is implemented in M5.' && exit 1",
+    "start:worker": "bun src/worker.ts",
     "typecheck": "tsc --noEmit",
     "test:unit": "bun test test/unit",
     "test:integration": "bun test test/integration",
