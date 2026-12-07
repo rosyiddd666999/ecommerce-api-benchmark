@@ -12,7 +12,7 @@
     "test:unit:coverage": "bun test test/unit --coverage --coverage-dir=coverage/unit",
     "test:integration": "bun test test/integration",
     "test:integration:coverage": "bun test test/integration --coverage --coverage-dir=coverage/integration",
-    "test:coverage": "bun run test:unit:coverage && bun run test:integration:coverage && bun run scripts/check-coverage.ts coverage/unit/lcov.info coverage/integration/lcov.info",
+    "test:coverage": "bun run test:unit:coverage && bun run test:integration:coverage && bun run scripts/check-coverage.ts --write-merged-lcov coverage/merged/lcov.info coverage/unit/lcov.info coverage/integration/lcov.info",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "bun src/db/migrate.ts",
     "db:seed": "bun src/db/seed/dev.ts",

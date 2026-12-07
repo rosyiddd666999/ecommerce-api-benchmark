@@ -3,10 +3,14 @@ import {
   isServiceLayerFile,
   normalizeLcovSourcePath,
   parseAndMergeLcov,
+  renderCoverageMarkdownReport,
+  renderCoverageSvgChart,
+  serializeMergedLcov,
+  summarizeDomainCoverage,
   summarizeServiceCoverage,
 } from "../../scripts/check-coverage";
 
-describe("Service-layer LCOV coverage checker (unit)", () => {
+describe("Service-layer LCOV coverage checker & visualizers (unit)", () => {
   it("normalizes LCOV paths and merges hits across unit and integration reports", () => {
     expect(
       normalizeLcovSourcePath(
@@ -48,5 +52,38 @@ describe("Service-layer LCOV coverage checker (unit)", () => {
 
     const failing = summarizeServiceCoverage(merged, 85);
     expect(failing.passed).toBe(false);
+
+    const domains = summarizeDomainCoverage(passing);
+    expect(domains).toEqual([
+      {
+        domain: "commerce",
+        fileCount: 1,
+        linesFound: 2,
+        linesHit: 2,
+        linePct: 100,
+      },
+      {
+        domain: "auth",
+        fileCount: 1,
+        linesFound: 3,
+        linesHit: 2,
+        linePct: 66.67,
+      },
+    ]);
+
+    const serialized = serializeMergedLcov(merged);
+    expect(serialized).toContain("SF:src/auth/jwt.ts");
+    expect(serialized).toContain("DA:2,3");
+    expect(serialized).toContain("LF:3\nLH:2\nend_of_record");
+
+    const svg = renderCoverageSvgChart(passing, domains);
+    expect(svg).toContain("<svg");
+    expect(svg).toContain("PASS · 80.00%");
+    expect(svg).toContain("80% Gate");
+
+    const md = renderCoverageMarkdownReport(passing, domains);
+    expect(md).toContain("xychart-beta");
+    expect(md).toContain("`src/commerce/`");
+    expect(md).toContain("`src/auth/jwt.ts`");
   });
 });
