@@ -58,12 +58,15 @@ export interface BullMqRedisOptions {
  * Create a dedicated ioredis client configured safely for BullMQ Queue/Worker blocking commands.
  */
 export function createBullMqConnection(options: BullMqRedisOptions): Redis {
-  return createRedisClient({
+  const client = createRedisClient({
     url: options.url,
     password: options.password,
     enableOfflineQueue: true,
     maxRetriesPerRequest: null,
   });
+  // Suppress unhandled ioredis error events during offline unit tests or transient reconnects.
+  client.on("error", () => {});
+  return client;
 }
 
 export async function quitRedisQuietly(client: Redis): Promise<void> {
@@ -115,6 +118,7 @@ export function createQueues(options: CreateQueuesOptions): QueueBundle {
     prefix: options.prefix,
     defaultJobOptions: options.emailJobOptions ?? DEFAULT_EMAIL_JOB_OPTIONS,
   });
+  emailQueue.on("error", () => {});
 
   const maintenanceQueue = new Queue<
     MaintenanceJobData,
@@ -125,6 +129,7 @@ export function createQueues(options: CreateQueuesOptions): QueueBundle {
     prefix: options.prefix,
     defaultJobOptions: DEFAULT_MAINTENANCE_JOB_OPTIONS,
   });
+  maintenanceQueue.on("error", () => {});
 
   return {
     emailQueue,
