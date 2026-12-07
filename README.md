@@ -203,15 +203,6 @@ bun run test:coverage
 
 ![Service-Layer LCOV Coverage](docs/assets/service-coverage.svg)
 
-```mermaid
-xychart-beta horizontal
-    title "Service-Layer LCOV Line Coverage by Domain (%)"
-    x-axis ["lifecycle", "rate-limit", "metrics", "cache", "async", "media", "users", "catalog", "commerce", "auth"]
-    y-axis "Coverage (%)" 0 --> 100
-    bar [97.89, 97.12, 95.21, 95.08, 90.53, 89.51, 88.83, 86.35, 83.61, 82.34]
-    line [80, 80, 80, 80, 80, 80, 80, 80, 80, 80]
-```
-
 <details>
 <summary>Detailed LCOV Breakdown — 10 Service Domains &amp; 31 Source Files (5,845 / 6,788 lines = 86.11%)</summary>
 
