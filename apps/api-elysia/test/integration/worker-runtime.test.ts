@@ -30,6 +30,7 @@ describe("Integration: WorkerRuntime against MySQL and Redis", () => {
       db,
       pool,
       pollOutboxBatch: false,
+      registerSchedulers: false,
       onEmailJob: async (job) => {
         handledEmailIds.push(job.data.outboxId);
         emailDoneResolve?.();

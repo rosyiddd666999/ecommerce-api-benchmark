@@ -10,6 +10,10 @@ import {
   createOutboxEmailProcessor,
   createSmtpTransporter,
 } from "./email-sender";
+import {
+  createMaintenanceJobProcessor,
+  registerMaintenanceSchedulers,
+} from "./maintenance-jobs";
 import { createOutboxRelay } from "./outbox-relay";
 import {
   createBullMqConnection,
@@ -37,9 +41,9 @@ export interface WorkerRuntimeOptions {
     job: Job<MaintenanceJobData, unknown, MaintenanceJobName>,
   ) => Promise<unknown>;
   pollOutboxBatch?: (() => Promise<number>) | false;
-  registerSchedulers?: (
-    maintenanceQueue: QueueBundle["maintenanceQueue"],
-  ) => Promise<void>;
+  registerSchedulers?:
+    | ((maintenanceQueue: QueueBundle["maintenanceQueue"]) => Promise<void>)
+    | false;
   onBeforeClose?: () => Promise<void>;
 }
 
@@ -88,6 +92,14 @@ export function createWorkerRuntime(
       })
     : undefined;
 
+  const defaultMaintenanceProcessor =
+    options.onMaintenanceJob === undefined
+      ? createMaintenanceJobProcessor({
+          db: dbResources.db,
+          logger,
+        })
+      : undefined;
+
   const emailWorkerConn: Redis = createBullMqConnection({
     url: config.redis.url,
     password: config.redis.password,
@@ -126,10 +138,9 @@ export function createWorkerRuntime(
       if (options.onMaintenanceJob) {
         return options.onMaintenanceJob(job);
       }
-      logger.debug(
-        { job_id: job.id, name: job.name },
-        "Maintenance job received by default worker handler",
-      );
+      if (defaultMaintenanceProcessor) {
+        return defaultMaintenanceProcessor(job);
+      }
       return { skipped: true };
     },
     {
@@ -226,8 +237,13 @@ export function createWorkerRuntime(
       }
       started = true;
 
-      if (options.registerSchedulers) {
-        await options.registerSchedulers(queues.maintenanceQueue);
+      const registerSchedulers =
+        options.registerSchedulers === false
+          ? null
+          : (options.registerSchedulers ?? registerMaintenanceSchedulers);
+
+      if (registerSchedulers) {
+        await registerSchedulers(queues.maintenanceQueue);
       }
 
       if (pollOutboxBatch) {
