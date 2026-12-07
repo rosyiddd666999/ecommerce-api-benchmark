@@ -241,6 +241,8 @@ The workflow uploads these files to the VPS:
 - `infra/scripts/backup.sh`
 - `infra/prometheus/prometheus.yml`
 - `infra/grafana/provisioning/datasources/prometheus.yml`
+- `infra/grafana/provisioning/dashboards/dashboards.yml`
+- `infra/grafana/provisioning/dashboards/api-overview.json`
 
 It then runs the remote deploy script with `IMAGE_TAG`, `API_IMAGE_BASE`, and
 `DOMAIN`.
