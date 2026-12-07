@@ -118,6 +118,10 @@ describe("OpenAPI spec and /docs UI", () => {
     expect(
       getSpecByPath("/api/v1/webhooks/stripe")?.post?.security,
     ).toBeUndefined();
+    expect(getSpecByPath("/metrics")).toBeUndefined();
+    expect(getSpecByPath("/api/v1/categories")?.get).toBeDefined();
+    expect(getSpecByPath("/api/v1/products")?.get).toBeDefined();
+    expect(getSpecByPath("/api/v1/orders")?.get).toBeDefined();
   });
 
   it("renders the OpenAPI documentation UI at GET /docs", async () => {
