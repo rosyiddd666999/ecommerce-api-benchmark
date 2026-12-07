@@ -13,7 +13,7 @@
 Do not open a public issue for a security bug. Use GitHub's private vulnerability
 reporting:
 
-https://github.com/rosyiddd666999/niche-ecommerce-rest-api/security/advisories/new
+https://github.com/rosyiddd666999/ecommerce-api-benchmark/security/advisories/new
 
 Include:
 

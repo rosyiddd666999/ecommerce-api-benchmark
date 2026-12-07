@@ -1,11 +1,11 @@
 blank_issues_enabled: false
 contact_links:
   - name: Engineering handbook
-    url: https://github.com/rosyiddd666999/niche-ecommerce-rest-api/blob/main/docs/README.md
+    url: https://github.com/rosyiddd666999/ecommerce-api-benchmark/blob/main/docs/README.md
     about: Read the workflow, local development, and contract docs before opening an issue.
   - name: Security report
-    url: https://github.com/rosyiddd666999/niche-ecommerce-rest-api/security/policy
+    url: https://github.com/rosyiddd666999/ecommerce-api-benchmark/security/policy
     about: Report vulnerabilities privately. Do not open a public issue for a security bug.
   - name: Question or discussion
-    url: https://github.com/rosyiddd666999/niche-ecommerce-rest-api/discussions
+    url: https://github.com/rosyiddd666999/ecommerce-api-benchmark/discussions
     about: Ask a question if it is not covered by the handbook.

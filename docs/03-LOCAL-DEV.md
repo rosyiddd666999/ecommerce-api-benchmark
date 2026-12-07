@@ -26,8 +26,8 @@ Operating system:
 ## 2. First-time setup
 
 ```bash
-git clone https://github.com/rosyiddd666999/niche-ecommerce-rest-api.git
-cd niche-ecommerce-rest-api
+git clone https://github.com/rosyiddd666999/ecommerce-api-benchmark.git
+cd ecommerce-api-benchmark
 
 # Install dependencies at the workspace root
 bun install
