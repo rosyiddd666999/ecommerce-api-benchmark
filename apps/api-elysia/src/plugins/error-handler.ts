@@ -12,6 +12,11 @@ import { applySecurityHeaders } from "./security";
 
 export interface ErrorHandlerPluginOptions {
   onUnexpectedError?: (error: unknown, requestId: string) => void;
+  onErrorResponse?: (
+    request: Request,
+    route: string | undefined,
+    status: number,
+  ) => void;
 }
 
 function formatValidationPath(
@@ -62,50 +67,63 @@ export function createErrorHandlerPlugin(
 ) {
   return new Elysia({ name: "error-handler-plugin" }).onError(
     { as: "global" },
-    ({ code, error, request, set }) => {
+    ({ code, error, request, route, set }) => {
       const requestId = getRequestId(request);
       set.headers["x-request-id"] = requestId;
       applySecurityHeaders(set.headers);
 
+      const respondWith = (
+        status: number,
+        envelope: ReturnType<typeof createErrorEnvelope>,
+      ) => {
+        set.status = status;
+        options.onErrorResponse?.(request, route, status);
+        return envelope;
+      };
+
       if (error instanceof AppError) {
-        set.status = error.status;
-        return createErrorEnvelope(
-          error.code,
-          error.message,
-          requestId,
-          error.details,
+        return respondWith(
+          error.status,
+          createErrorEnvelope(
+            error.code,
+            error.message,
+            requestId,
+            error.details,
+          ),
         );
       }
 
       if (code === "VALIDATION" || error instanceof ValidationError) {
-        set.status = 400;
         const details =
           error instanceof ValidationError
             ? extractValidationDetails(error)
             : undefined;
-        return createErrorEnvelope(
-          "VALIDATION_ERROR",
-          "Request validation failed",
-          requestId,
-          details,
+        return respondWith(
+          400,
+          createErrorEnvelope(
+            "VALIDATION_ERROR",
+            "Request validation failed",
+            requestId,
+            details,
+          ),
         );
       }
 
       if (code === "PARSE" || error instanceof ParseError) {
-        set.status = 400;
-        return createErrorEnvelope(
-          "VALIDATION_ERROR",
-          "Malformed request payload",
-          requestId,
+        return respondWith(
+          400,
+          createErrorEnvelope(
+            "VALIDATION_ERROR",
+            "Malformed request payload",
+            requestId,
+          ),
         );
       }
 
       if (code === "NOT_FOUND" || error instanceof NotFoundError) {
-        set.status = 404;
-        return createErrorEnvelope(
-          "NOT_FOUND",
-          "Resource not found",
-          requestId,
+        return respondWith(
+          404,
+          createErrorEnvelope("NOT_FOUND", "Resource not found", requestId),
         );
       }
 
@@ -113,20 +131,24 @@ export function createErrorHandlerPlugin(
         code === "INVALID_COOKIE_SIGNATURE" ||
         error instanceof InvalidCookieSignature
       ) {
-        set.status = 401;
-        return createErrorEnvelope(
-          "UNAUTHENTICATED",
-          "Invalid authentication credentials",
-          requestId,
+        return respondWith(
+          401,
+          createErrorEnvelope(
+            "UNAUTHENTICATED",
+            "Invalid authentication credentials",
+            requestId,
+          ),
         );
       }
 
       options.onUnexpectedError?.(error, requestId);
-      set.status = 500;
-      return createErrorEnvelope(
-        "INTERNAL_ERROR",
-        "An unexpected error occurred",
-        requestId,
+      return respondWith(
+        500,
+        createErrorEnvelope(
+          "INTERNAL_ERROR",
+          "An unexpected error occurred",
+          requestId,
+        ),
       );
     },
   );

@@ -27,9 +27,17 @@ import type { AppLogger } from "./logging/logger";
 import { createLogger, sanitizeErrorForLog } from "./logging/logger";
 import type { MediaStorage } from "./media/storage";
 import {
+  createMetricsRegistry,
+  type MetricsRegistry,
+} from "./metrics/registry";
+import {
   createErrorHandlerPlugin,
   type ErrorHandlerPluginOptions,
 } from "./plugins/error-handler";
+import {
+  createMetricsPlugin,
+  finalizeHttpRequestMetrics,
+} from "./plugins/metrics";
 import { createOpenApiPlugin } from "./plugins/openapi";
 import {
   createRateLimitPlugin,
@@ -89,6 +97,8 @@ export interface CreateAppOptions {
   rateLimit?: CreateAppRateLimitOptions;
   readinessProbes?: ReadinessProbes;
   readinessTimeoutMs?: number;
+  metrics?: MetricsRegistry;
+  metricsEnabled?: boolean;
   onUnexpectedError?: ErrorHandlerPluginOptions["onUnexpectedError"];
 }
 
@@ -268,6 +278,9 @@ export function createApp(options: CreateAppOptions = {}) {
         }
       : undefined);
 
+  const metricsRegistry =
+    options.metrics ?? createMetricsRegistry({ collectDefaultMetrics: false });
+
   return new Elysia({ name: "niche-ecommerce-api" })
     .use(
       createRequestLoggerPlugin({
@@ -279,6 +292,15 @@ export function createApp(options: CreateAppOptions = {}) {
     .use(
       createErrorHandlerPlugin({
         onUnexpectedError: handleUnexpectedError,
+        onErrorResponse: (request, route, status) => {
+          finalizeHttpRequestMetrics(metricsRegistry, request, route, status);
+        },
+      }),
+    )
+    .use(
+      createMetricsPlugin({
+        metrics: metricsRegistry,
+        enabled: options.metricsEnabled ?? false,
       }),
     )
     .use(
