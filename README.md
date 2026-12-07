@@ -20,7 +20,7 @@ The core production platform (`M0`–`M5`) is **implemented, tested against real
 | **M3 — Catalog & Media** | Category/Product CRUD, indexed filters & sorting, O(1) versioned Redis cache-aside, presigned MinIO `PUT` uploads + MIME/size validation | Completed |
 | **M4 — Commerce Core** | Cart API, coupons, `SELECT ... FOR UPDATE` atomic checkout, Stripe Checkout + mock adapter, `Idempotency-Key` hashing, webhook dedup, order transitions, outbox rows, reviews | Completed |
 | **M5 — Async & Observability** | BullMQ `email` & `maintenance` queues, `FOR UPDATE SKIP LOCKED` outbox relay, Nodemailer emails, cron order expiry & pruning, Prometheus `/metrics`, Grafana dashboard, `SIGTERM` graceful shutdown | Completed |
-| **M6 — Tests & CI** | Service-layer 80% coverage gate, OpenAPI/benchmark contract suite, CI speed & flaky audit | Up next |
+| **M6 — Tests & CI** | Service-layer 80% LCOV coverage gate, OpenAPI/benchmark contract suite, randomized flaky audit | Completed |
 | **M7 — Benchmark** | Raw comparators (`ElysiaJS`, `FastAPI`, `Axum`), Track A & Track B k6 workloads, raw artifacts | Planned |
 | **M8 — Docs & Deploy** | Production VPS setup (`Caddy` + Compose + GHCR + rollback scripts) and release notes | Planned |
 
@@ -90,8 +90,8 @@ ecommerce-api-benchmark/
 │       │   ├── index.ts              # HTTP API entrypoint
 │       │   └── worker.ts             # Dedicated BullMQ + outbox worker entrypoint
 │       └── test/
-│           ├── unit/                 # Fast offline unit tests (41 files)
-│           └── integration/          # Real MySQL/Redis/MinIO/SMTP/SIGTERM tests (33 files)
+│           ├── unit/                 # Fast offline unit & contract tests (44 files)
+│           └── integration/          # Real MySQL/Redis/MinIO/SMTP/SIGTERM tests (34 files)
 ├── infra/
 │   ├── Caddyfile                     # Reverse proxy (blocks public /metrics with 404)
 │   ├── docker-compose.prod.yml       # Production stack (api, worker, db, redis, minio, caddy, obs)
@@ -179,19 +179,23 @@ bun run test:unit
 TEST_DATABASE_URL="mysql://app:app@127.0.0.1:3306/ecommerce_test" \
 REDIS_URL="redis://127.0.0.1:6379" \
 bun run test:integration
+
+# Full merged service-layer LCOV coverage check (>= 80% threshold):
+TEST_DATABASE_URL="mysql://app:app@127.0.0.1:3306/ecommerce_test" \
+REDIS_URL="redis://127.0.0.1:6379" \
+bun run test:coverage
 ```
 
-### Latest Verified Results (`main` @ `6bcfa86`)
+### Latest Verified Results (`M6` Complete)
 
 | Check | Command | Observed Result |
 | --- | --- | --- |
-| Formatter & Linter | `bun run lint` (`biome check .`) | **154 files checked, 0 warnings/errors** |
+| Formatter & Linter | `bun run lint` (`biome check .`) | **159 files checked, 0 warnings/errors** |
 | Type Checking | `bun run typecheck` (`tsc --noEmit`) | **0 errors** |
-| Unit Tests | `bun run test:unit` | **94 pass, 0 fail** (`1,172` assertions across `41` files) |
-| Integration Tests | `bun run test:integration` | **36 pass, 0 fail** (`346` assertions across `33` files) |
-| GitHub Actions (`ci.yml`) | Pull Request & `main` CI | **14 / 14 active checks green** (`CI required`, `Unit tests`, `Integration tests`, `Lint & typecheck` + Drizzle migration drift guard, `Docker build`, `CodeQL`, `Trivy`, `Bun audit`, `Dependency review`) |
-
-*(Upcoming in **M6**: automated `80%` service-layer coverage threshold enforcement, OpenAPI & benchmark schema contract tests, and randomized `--randomize` flaky-test audit — results will be recorded here once M6 completes.)*
+| Unit & Contract Tests | `bun run test:unit` (incl. `--randomize` 3x) | **102 pass, 0 fail** (`1,305` assertions across `44` files) |
+| Integration Tests | `bun run test:integration` (incl. `--randomize` 2x) | **38 pass, 0 fail** (`365` assertions across `34` files) |
+| Service-Layer Coverage Gate | `bun run test:coverage` (`unit + integration` LCOV) | **86.10% line coverage** (`5,841 / 6,784` lines across 31 files; threshold: `80%`) |
+| GitHub Actions (`ci.yml`) | Pull Request & `main` CI | **All required checks green (`< 2m`)**: `CI required`, `Service coverage gate`, `Unit tests`, `Integration tests`, `Lint & typecheck` + Drizzle drift guard, `Docker build`, `CodeQL`, `Trivy`, `Bun audit` |
 
 ---
 

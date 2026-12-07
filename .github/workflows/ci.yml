@@ -134,16 +134,14 @@ jobs:
           restore-keys: |
             bun-${{ runner.os }}-
       - run: bun install --frozen-lockfile
-      - run: bun run test:unit
+      - run: bun test --cwd apps/api-elysia test/unit --randomize --coverage --coverage-dir=coverage/unit
       - name: Upload coverage
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: unit-coverage
-          path: |
-            coverage/
-            apps/api-elysia/coverage/
-          if-no-files-found: warn
+          path: apps/api-elysia/coverage/unit/lcov.info
+          if-no-files-found: error
           retention-days: 7
 
   test-integration:
@@ -239,7 +237,15 @@ jobs:
         run: |
           bun run db:migrate
           bun run db:seed:test
-      - run: bun run test:integration
+      - run: bun run --cwd apps/api-elysia test:integration:coverage
+      - name: Upload integration coverage
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: integration-coverage
+          path: apps/api-elysia/coverage/integration/lcov.info
+          if-no-files-found: error
+          retention-days: 7
 
   build:
     name: Docker build
@@ -310,6 +316,35 @@ jobs:
             echo "::notice::benchmarks/shared/package.json not present; shared contract tests skipped."
           fi
 
+  coverage-gate:
+    name: Service coverage gate
+    needs:
+      - preflight
+      - test-unit
+      - test-integration
+    if: needs.preflight.outputs.has_api == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - name: Download unit coverage
+        uses: actions/download-artifact@v7
+        with:
+          name: unit-coverage
+          path: apps/api-elysia/coverage/unit
+      - name: Download integration coverage
+        uses: actions/download-artifact@v7
+        with:
+          name: integration-coverage
+          path: apps/api-elysia/coverage/integration
+      - name: Enforce 80% service-layer coverage threshold
+        run: >
+          bun run apps/api-elysia/scripts/check-coverage.ts
+          apps/api-elysia/coverage/unit/lcov.info
+          apps/api-elysia/coverage/integration/lcov.info
+
   ci-required:
     name: CI required
     if: always()
@@ -319,6 +354,7 @@ jobs:
       - lint-typecheck
       - test-unit
       - test-integration
+      - coverage-gate
       - build
       - bench-contract
     runs-on: ubuntu-latest
