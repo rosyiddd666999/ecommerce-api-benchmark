@@ -5,6 +5,8 @@ import {
   createMaintenanceJobProcessor,
   EXPIRE_PENDING_ORDERS_CRON,
   EXPIRE_PENDING_ORDERS_SCHEDULER_ID,
+  PRUNE_AND_EXPIRE_CRON,
+  PRUNE_AND_EXPIRE_SCHEDULER_ID,
   registerMaintenanceSchedulers,
 } from "../../src/async/maintenance-jobs";
 import type {
@@ -44,6 +46,11 @@ describe("Maintenance expire-pending-orders job (unit)", () => {
         id: EXPIRE_PENDING_ORDERS_SCHEDULER_ID,
         pattern: EXPIRE_PENDING_ORDERS_CRON,
         templateName: "expire-pending-orders",
+      },
+      {
+        id: PRUNE_AND_EXPIRE_SCHEDULER_ID,
+        pattern: PRUNE_AND_EXPIRE_CRON,
+        templateName: "prune-and-expire",
       },
     ]);
   });
