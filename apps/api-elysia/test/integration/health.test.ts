@@ -57,4 +57,31 @@ describe("Integration: /health and /ready", () => {
       await close();
     }
   });
+
+  it("returns 503 on /ready when MinIO is unreachable without failing startup", async () => {
+    const config = loadIntegrationConfig({
+      S3_ENDPOINT: "http://127.0.0.1:9999",
+    });
+    const { probes, close } = createReadinessResources(config);
+    const app = createApp({
+      readinessProbes: probes,
+      readinessTimeoutMs: 1000,
+    });
+
+    try {
+      const readyRes = await app.handle(new Request("http://localhost/ready"));
+      expect(readyRes.status).toBe(503);
+      expect(await readyRes.json()).toEqual({
+        status: "error",
+        code: "SERVICE_UNAVAILABLE",
+        checks: {
+          mysql: "ok",
+          redis: "ok",
+          minio: "error",
+        },
+      });
+    } finally {
+      await close();
+    }
+  });
 });
