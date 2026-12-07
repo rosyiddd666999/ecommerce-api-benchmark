@@ -1,5 +1,5 @@
 import { createApp } from "./app";
-import { createQueues } from "./async/queues";
+import { createQueues, quitRedisQuietly } from "./async/queues";
 import { createJwtService } from "./auth/jwt";
 import {
   createAuthTokenService,
@@ -20,6 +20,10 @@ import {
   createReadinessResources,
   runReadinessChecks,
 } from "./health/readiness";
+import {
+  createGracefulShutdownCoordinator,
+  registerProcessShutdownSignals,
+} from "./lifecycle/shutdown";
 import { createLogger } from "./logging/logger";
 import { BunS3MediaStorage } from "./media/storage";
 import { createMetricsRegistry, readMySqlPoolStats } from "./metrics/registry";
@@ -130,15 +134,37 @@ const app = createApp({
   metricsEnabled: config.observability.metricsEnabled,
 }).listen(config.port);
 
-const shutdown = async () => {
-  logger.info("Shutting down API server");
-  await app.stop();
-  await Promise.allSettled([queues.close(), close(), redis.quit(), pool.end()]);
-  process.exit(0);
-};
+const shutdownCoordinator = createGracefulShutdownCoordinator({
+  logger,
+  processName: "api-server",
+  steps: [
+    {
+      name: "http-server",
+      run: () => app.stop(),
+    },
+    {
+      name: "queues",
+      run: () => queues.close(),
+    },
+    {
+      name: "readiness-probes",
+      run: () => close(),
+    },
+    {
+      name: "redis-client",
+      run: () => quitRedisQuietly(redis),
+    },
+    {
+      name: "mysql-pool",
+      run: () => pool.end(),
+    },
+  ],
+  onComplete: (result) => {
+    process.exit(result.timedOut ? 1 : 0);
+  },
+});
 
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+registerProcessShutdownSignals(shutdownCoordinator);
 
 logger.info(
   {

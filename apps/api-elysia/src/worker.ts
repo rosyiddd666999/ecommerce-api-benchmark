@@ -1,5 +1,9 @@
 import { createWorkerRuntime } from "./async/worker-runtime";
 import { ConfigValidationError, loadConfig } from "./config/env";
+import {
+  createGracefulShutdownCoordinator,
+  registerProcessShutdownSignals,
+} from "./lifecycle/shutdown";
 import { createLogger, sanitizeErrorForLog } from "./logging/logger";
 
 let config: ReturnType<typeof loadConfig>;
@@ -19,18 +23,21 @@ const runtime = createWorkerRuntime({
   logger,
 });
 
-const shutdown = async (signal: string) => {
-  logger.info({ signal }, "Worker process shutting down");
-  await runtime.stop();
-  process.exit(0);
-};
+const shutdownCoordinator = createGracefulShutdownCoordinator({
+  logger,
+  processName: "worker",
+  steps: [
+    {
+      name: "worker-runtime",
+      run: () => runtime.stop(),
+    },
+  ],
+  onComplete: (result) => {
+    process.exit(result.timedOut ? 1 : 0);
+  },
+});
 
-process.on("SIGINT", () => {
-  void shutdown("SIGINT");
-});
-process.on("SIGTERM", () => {
-  void shutdown("SIGTERM");
-});
+registerProcessShutdownSignals(shutdownCoordinator);
 
 try {
   await runtime.start();

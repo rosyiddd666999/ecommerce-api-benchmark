@@ -246,6 +246,10 @@ export function createWorkerRuntime(
         await registerSchedulers(queues.maintenanceQueue);
       }
 
+      if (stopPromise) {
+        return;
+      }
+
       if (pollOutboxBatch) {
         await runPollCycle();
         pollTimer = setInterval(() => {
