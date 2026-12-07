@@ -19,6 +19,7 @@
   "dependencies": {
     "@elysiajs/cors": "^1.4.3",
     "@elysiajs/openapi": "^1.4.17",
+    "bullmq": "^6.7.12",
     "drizzle-orm": "^0.45.4",
     "elysia": "^1.4.32",
     "ioredis": "^6.1.1",
