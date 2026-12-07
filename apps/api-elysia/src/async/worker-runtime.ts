@@ -1,10 +1,16 @@
 import { type Job, Worker } from "bullmq";
 import type Redis from "ioredis";
 import type { Pool } from "mysql2/promise";
+import type { Transporter } from "nodemailer";
 import type { AppConfig } from "../config/env";
 import { createDb, type Database } from "../db";
 import type { AppLogger } from "../logging/logger";
 import { sanitizeErrorForLog } from "../logging/logger";
+import {
+  createOutboxEmailProcessor,
+  createSmtpTransporter,
+} from "./email-sender";
+import { createOutboxRelay } from "./outbox-relay";
 import {
   createBullMqConnection,
   createQueues,
@@ -22,6 +28,7 @@ export interface WorkerRuntimeOptions {
   logger: AppLogger;
   db?: Database;
   pool?: Pool;
+  transporter?: Transporter;
   outboxPollIntervalMs?: number;
   emailConcurrency?: number;
   autorun?: boolean;
@@ -29,7 +36,7 @@ export interface WorkerRuntimeOptions {
   onMaintenanceJob?: (
     job: Job<MaintenanceJobData, unknown, MaintenanceJobName>,
   ) => Promise<unknown>;
-  pollOutboxBatch?: () => Promise<number>;
+  pollOutboxBatch?: (() => Promise<number>) | false;
   registerSchedulers?: (
     maintenanceQueue: QueueBundle["maintenanceQueue"],
   ) => Promise<void>;
@@ -64,6 +71,23 @@ export function createWorkerRuntime(
     prefix: config.queue.prefix,
   });
 
+  const ownsTransporter =
+    options.onEmailJob === undefined && options.transporter === undefined;
+  const transporter =
+    options.transporter ??
+    (options.onEmailJob === undefined
+      ? createSmtpTransporter(config.email)
+      : undefined);
+
+  const defaultEmailProcessor = transporter
+    ? createOutboxEmailProcessor({
+        db: dbResources.db,
+        transporter,
+        from: config.email.from,
+        logger,
+      })
+    : undefined;
+
   const emailWorkerConn: Redis = createBullMqConnection({
     url: config.redis.url,
     password: config.redis.password,
@@ -79,10 +103,9 @@ export function createWorkerRuntime(
       if (options.onEmailJob) {
         return options.onEmailJob(job);
       }
-      logger.debug(
-        { job_id: job.id, topic: job.data.topic },
-        "Email job received by default worker handler",
-      );
+      if (defaultEmailProcessor) {
+        return defaultEmailProcessor(job);
+      }
       return { skipped: true };
     },
     {
@@ -154,6 +177,16 @@ export function createWorkerRuntime(
     );
   });
 
+  const pollOutboxBatch =
+    options.pollOutboxBatch === false
+      ? null
+      : (options.pollOutboxBatch ??
+        createOutboxRelay({
+          db: dbResources.db,
+          emailQueue: queues.emailQueue,
+          logger,
+        }));
+
   const pollIntervalMs = options.outboxPollIntervalMs ?? 1_000;
   let pollTimer: ReturnType<typeof setInterval> | null = null;
   let activePollPromise: Promise<void> | null = null;
@@ -161,13 +194,13 @@ export function createWorkerRuntime(
   let stopPromise: Promise<void> | null = null;
 
   const runPollCycle = (): Promise<void> => {
-    if (!options.pollOutboxBatch || stopPromise || activePollPromise) {
+    if (!pollOutboxBatch || stopPromise || activePollPromise) {
       return activePollPromise ?? Promise.resolve();
     }
 
     activePollPromise = (async () => {
       try {
-        await options.pollOutboxBatch?.();
+        await pollOutboxBatch();
       } catch (error) {
         logger.error(
           { err: sanitizeErrorForLog(error) },
@@ -197,7 +230,7 @@ export function createWorkerRuntime(
         await options.registerSchedulers(queues.maintenanceQueue);
       }
 
-      if (options.pollOutboxBatch) {
+      if (pollOutboxBatch) {
         await runPollCycle();
         pollTimer = setInterval(() => {
           void runPollCycle();
@@ -244,6 +277,10 @@ export function createWorkerRuntime(
           quitRedisQuietly(emailWorkerConn),
           quitRedisQuietly(maintenanceWorkerConn),
         ]);
+
+        if (ownsTransporter && transporter) {
+          transporter.close();
+        }
 
         if (ownsDbPool && dbResources.pool) {
           await Promise.allSettled([dbResources.pool.end()]);
