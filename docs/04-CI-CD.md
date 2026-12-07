@@ -49,8 +49,9 @@ Never add individual jobs as required checks. Add only `CI required`.
 preflight
   ├── pr-title            (pull_request only)
   ├── lint-typecheck      (if apps/api-elysia exists)
-  ├── test-unit           (if apps/api-elysia exists)
-  ├── test-integration    (if apps/api-elysia exists)
+  ├── test-unit           (if apps/api-elysia exists, --randomize --coverage)
+  ├── test-integration    (if apps/api-elysia exists, --coverage)
+  │     └── coverage-gate (enforces >= 80% service-layer line coverage)
   ├── build               (if apps/api-elysia exists)
   └── bench-contract      (if benchmark apps exist)
         │
@@ -81,8 +82,8 @@ Validates that the PR title follows Conventional Commits. Runs only on
 
 - Sets up Bun and cache.
 - `bun install --frozen-lockfile`
-- `bun run test:unit`
-- Uploads coverage as an artifact. Missing coverage is a warning, not a failure.
+- `bun test --cwd apps/api-elysia test/unit --randomize --coverage --coverage-dir=coverage/unit`
+- Uploads `apps/api-elysia/coverage/unit/lcov.info` as artifact `unit-coverage` (`if-no-files-found: error`).
 
 ### `test-integration`
 
@@ -94,10 +95,19 @@ Uses GitHub Actions service containers:
   MinIO server command.
 - Creates the test bucket with `pgsty/mc`.
 - Runs migrations and the test seed.
-- Runs `bun run test:integration`.
+- Runs `bun run --cwd apps/api-elysia test:integration:coverage` and uploads `apps/api-elysia/coverage/integration/lcov.info` as artifact `integration-coverage`.
 
 Environment variables are test-only and never production secrets. Stripe tests
 use `MockPaymentProvider` plus a test webhook secret.
+
+### `coverage-gate`
+
+- Downloads `unit-coverage` and `integration-coverage` artifacts.
+- Runs `apps/api-elysia/scripts/check-coverage.ts` to merge LCOV line hits across
+  unit and integration suites and fails if overall service-layer line coverage
+  (`src/async`, `src/auth`, `src/cache`, `src/catalog`, `src/commerce`,
+  `src/lifecycle`, `src/media`, `src/metrics`, `src/rate-limit`, `src/users`)
+  drops below **80%**.
 
 ### `build`
 
