@@ -194,8 +194,80 @@ bun run test:coverage
 | Type Checking | `bun run typecheck` (`tsc --noEmit`) | **0 errors** |
 | Unit & Contract Tests | `bun run test:unit` (incl. `--randomize` 3x) | **102 pass, 0 fail** (`1,305` assertions across `44` files) |
 | Integration Tests | `bun run test:integration` (incl. `--randomize` 2x) | **38 pass, 0 fail** (`365` assertions across `34` files) |
-| Service-Layer Coverage Gate | `bun run test:coverage` (`unit + integration` LCOV) | **86.10% line coverage** (`5,841 / 6,784` lines across 31 files; threshold: `80%`) |
+| Service-Layer Coverage Gate | `bun run test:coverage` (`unit + integration` LCOV) | **86.11% line coverage** (`5,845 / 6,788` lines across `31` files; threshold: `80.00%`) |
 | GitHub Actions (`ci.yml`) | Pull Request & `main` CI | **All required checks green (`< 2m`)**: `CI required`, `Service coverage gate`, `Unit tests`, `Integration tests`, `Lint & typecheck` + Drizzle drift guard, `Docker build`, `CodeQL`, `Trivy`, `Bun audit` |
+
+#### Service-Layer Coverage Visualization
+
+> Generated from merged `unit + integration` LCOV (`apps/api-elysia/coverage/merged/lcov.info`). GitHub Actions also publishes interactive per-run charts to the **Workflow Summary** tab (`$GITHUB_STEP_SUMMARY`) and uploads a full browsable HTML report (`service-coverage-html` artifact via `genhtml`). For local HTML inspection after `bun run test:coverage`, run `(cd apps/api-elysia && genhtml coverage/merged/lcov.info -o coverage/html)`.
+
+![Service-Layer LCOV Coverage](docs/assets/service-coverage.svg)
+
+```mermaid
+xychart-beta horizontal
+    title "Service-Layer LCOV Line Coverage by Domain (%)"
+    x-axis ["lifecycle", "rate-limit", "metrics", "cache", "async", "media", "users", "catalog", "commerce", "auth"]
+    y-axis "Coverage (%)" 0 --> 100
+    bar [97.89, 97.12, 95.21, 95.08, 90.53, 89.51, 88.83, 86.35, 83.61, 82.34]
+    line [80, 80, 80, 80, 80, 80, 80, 80, 80, 80]
+```
+
+<details>
+<summary>Detailed LCOV Breakdown — 10 Service Domains &amp; 31 Source Files (5,845 / 6,788 lines = 86.11%)</summary>
+
+##### Per-Domain Summary
+
+| Domain | Files | Covered Lines | Total Lines | Coverage |
+| --- | ---: | ---: | ---: | ---: |
+| `src/lifecycle/` | 1 | 93 | 95 | **97.89%** |
+| `src/rate-limit/` | 1 | 101 | 104 | **97.12%** |
+| `src/metrics/` | 1 | 159 | 167 | **95.21%** |
+| `src/cache/` | 1 | 174 | 183 | **95.08%** |
+| `src/async/` | 5 | 813 | 898 | **90.53%** |
+| `src/media/` | 2 | 128 | 143 | **89.51%** |
+| `src/users/` | 1 | 167 | 188 | **88.83%** |
+| `src/catalog/` | 3 | 905 | 1,048 | **86.35%** |
+| `src/commerce/` | 10 | 2,806 | 3,356 | **83.61%** |
+| `src/auth/` | 6 | 499 | 606 | **82.34%** |
+| **Total** | **31** | **5,845** | **6,788** | **86.11%** |
+
+##### Per-File LCOV Breakdown (sorted ascending by coverage %)
+
+| File | Covered | Total | Coverage |
+| --- | ---: | ---: | ---: |
+| `src/commerce/review-repository.ts` | 315 | 455 | 69.23% |
+| `src/commerce/coupon-repository.ts` | 410 | 536 | 76.49% |
+| `src/auth/guards.ts` | 83 | 106 | 78.30% |
+| `src/auth/token-service.ts` | 281 | 355 | 79.15% |
+| `src/commerce/cart-repository.ts` | 346 | 428 | 80.84% |
+| `src/catalog/category-repository.ts` | 207 | 254 | 81.50% |
+| `src/async/outbox-relay.ts` | 149 | 177 | 84.18% |
+| `src/commerce/payment-gateway.ts` | 103 | 122 | 84.43% |
+| `src/auth/password.ts` | 28 | 33 | 84.85% |
+| `src/commerce/order-repository.ts` | 1,067 | 1,226 | 87.03% |
+| `src/catalog/product-repository.ts` | 671 | 765 | 87.71% |
+| `src/async/maintenance-jobs.ts` | 179 | 204 | 87.75% |
+| `src/media/storage.ts` | 118 | 133 | 88.72% |
+| `src/users/repository.ts` | 167 | 188 | 88.83% |
+| `src/async/email-sender.ts` | 177 | 192 | 92.19% |
+| `src/async/worker-runtime.ts` | 197 | 213 | 92.49% |
+| `src/catalog/slug.ts` | 27 | 29 | 93.10% |
+| `src/commerce/webhook-processor.ts` | 383 | 407 | 94.10% |
+| `src/auth/cookies.ts` | 34 | 36 | 94.44% |
+| `src/auth/jwt.ts` | 53 | 56 | 94.64% |
+| `src/cache/product-cache.ts` | 174 | 183 | 95.08% |
+| `src/metrics/registry.ts` | 159 | 167 | 95.21% |
+| `src/rate-limit/limiter.ts` | 101 | 104 | 97.12% |
+| `src/lifecycle/shutdown.ts` | 93 | 95 | 97.89% |
+| `src/async/queues.ts` | 111 | 112 | 99.11% |
+| `src/auth/duration.ts` | 20 | 20 | 100.00% |
+| `src/commerce/idempotency.ts` | 42 | 42 | 100.00% |
+| `src/commerce/order-stock.ts` | 45 | 45 | 100.00% |
+| `src/commerce/outbox.ts` | 28 | 28 | 100.00% |
+| `src/commerce/stripe-webhook.ts` | 67 | 67 | 100.00% |
+| `src/media/url.ts` | 10 | 10 | 100.00% |
+
+</details>
 
 ---
 

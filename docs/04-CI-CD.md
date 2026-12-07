@@ -108,6 +108,10 @@ use `MockPaymentProvider` plus a test webhook secret.
   (`src/async`, `src/auth`, `src/cache`, `src/catalog`, `src/commerce`,
   `src/lifecycle`, `src/media`, `src/metrics`, `src/rate-limit`, `src/users`)
   drops below **80%**.
+- Appends a visual coverage breakdown (Mermaid `xychart-beta` chart, domain summary
+  table, and collapsible per-file LCOV table) directly to `$GITHUB_STEP_SUMMARY`.
+- Generates a browsable HTML report via `lcov` (`genhtml`) and uploads both
+  `merged-lcov` and `service-coverage-html` workflow artifacts (`retention-days: 7`).
 
 ### `build`
 
