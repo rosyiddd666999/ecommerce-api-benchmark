@@ -1,124 +1,229 @@
-# Niche E-Commerce REST API
+# E-Commerce API & Multi-Runtime Benchmark (`ecommerce-api-benchmark`)
 
-A portfolio-grade e-commerce REST API rewrite, built with Bun, ElysiaJS,
-TypeScript, Drizzle, MySQL, Redis, MinIO, Stripe, and Docker. The project also
-contains a reproducible benchmark comparing ElysiaJS, FastAPI, and Axum.
+[![CI](https://github.com/rosyiddd666999/ecommerce-api-benchmark/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rosyiddd666999/ecommerce-api-benchmark/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/rosyiddd666999/ecommerce-api-benchmark/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/rosyiddd666999/ecommerce-api-benchmark/actions/workflows/codeql.yml)
+[![Security](https://github.com/rosyiddd666999/ecommerce-api-benchmark/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/rosyiddd666999/ecommerce-api-benchmark/actions/workflows/security.yml)
 
-## Status
+Production-grade **e-commerce REST API & background worker** built with **Bun, ElysiaJS, TypeScript, Drizzle ORM, MySQL 8.4, Redis 7, BullMQ, MinIO, Stripe, Prometheus, and Grafana**, paired with a reproducible **multi-runtime benchmark framework** (`ElysiaJS` vs `FastAPI` vs `Rust/Axum`).
 
-The repository is in transition from M0 to M1. The legacy Express + Sequelize
-application has been archived under the tag `archive/express-v1` and removed from
-`main`.
+---
 
-The target API, worker, benchmark apps, and local Compose stack are created in
-M1 and later milestones. The engineering handbook, issue templates, and CI/CD
-scaffolding are ready first so every change has a contract and a review path.
+## Project Status
 
-See [`docs/05-ROADMAP.md`](docs/05-ROADMAP.md) for the 18–24 week plan.
+The core production platform (`M0`–`M5`) is **implemented, tested against real MySQL/Redis/MinIO services, and merged on `main`**.
 
-## What will be built
+| Milestone | Scope | Status |
+| --- | --- | --- |
+| **M0 — Contract & Reset** | API contract, ERD, benchmark protocol, ADRs, Bun spike verification | Completed |
+| **M1 — Infra & Schema** | Bun workspace, Docker Compose (`core`/`obs`/`bench`), 13-table Drizzle schema, deterministic seed, `/health`, `/ready` | Completed |
+| **M2 — Auth & Platform** | Argon2id auth, JWT + rotating SHA-256 refresh tokens with reuse detection, RBAC, tiered Redis Lua rate limits, OpenAPI, Eden client | Completed |
+| **M3 — Catalog & Media** | Category/Product CRUD, indexed filters & sorting, O(1) versioned Redis cache-aside, presigned MinIO `PUT` uploads + MIME/size validation | Completed |
+| **M4 — Commerce Core** | Cart API, coupons, `SELECT ... FOR UPDATE` atomic checkout, Stripe Checkout + mock adapter, `Idempotency-Key` hashing, webhook dedup, order transitions, outbox rows, reviews | Completed |
+| **M5 — Async & Observability** | BullMQ `email` & `maintenance` queues, `FOR UPDATE SKIP LOCKED` outbox relay, Nodemailer emails, cron order expiry & pruning, Prometheus `/metrics`, Grafana dashboard, `SIGTERM` graceful shutdown | Completed |
+| **M6 — Tests & CI** | Service-layer 80% coverage gate, OpenAPI/benchmark contract suite, CI speed & flaky audit | Up next |
+| **M7 — Benchmark** | Raw comparators (`ElysiaJS`, `FastAPI`, `Axum`), Track A & Track B k6 workloads, raw artifacts | Planned |
+| **M8 — Docs & Deploy** | Production VPS setup (`Caddy` + Compose + GHCR + rollback scripts) and release notes | Planned |
 
-- Auth with JWT access/refresh tokens and customer/admin RBAC.
-- Catalog with categories, products, pagination, filtering, and MinIO uploads.
-- Cart, coupons, checkout, stock reservation, and idempotent orders.
-- Stripe Checkout plus a deterministic mock provider for tests.
-- Orders, reviews, Stripe webhooks, and an outbox worker.
-- Pino logs, Prometheus metrics, and a basic Grafana dashboard.
-- A two-track benchmark: fair framework comparison and production overhead.
+---
 
-## Engineering handbook
+## Architecture
 
-| Document | Contents |
-|---|---|
-| [`docs/README.md`](docs/README.md) | Index and non-negotiable rules |
-| [`docs/01-WORKFLOW.md`](docs/01-WORKFLOW.md) | Branch, commit, PR, release, hotfix |
-| [`docs/02-ISSUES.md`](docs/02-ISSUES.md) | Milestones, labels, templates, DoR/DoD |
-| [`docs/03-LOCAL-DEV.md`](docs/03-LOCAL-DEV.md) | Local setup, services, env, testing |
-| [`docs/04-CI-CD.md`](docs/04-CI-CD.md) | GitHub Actions, deploy, rollback, secrets |
-| [`docs/05-ROADMAP.md`](docs/05-ROADMAP.md) | M0–M8 scope and exit gates |
-| [`docs/06-JUNIOR-PLAYBOOK.md`](docs/06-JUNIOR-PLAYBOOK.md) | Literal day-to-day execution loop |
-| [`docs/07-API-CONTRACT.md`](docs/07-API-CONTRACT.md) | Endpoints, envelopes, auth, errors |
-| [`docs/08-DATA-MODEL.md`](docs/08-DATA-MODEL.md) | Schema, indexes, migrations, seed |
-| [`docs/09-BENCHMARK.md`](docs/09-BENCHMARK.md) | Benchmark protocol and reporting |
-| [`docs/10-RUNBOOK.md`](docs/10-RUNBOOK.md) | VPS, deploy, backup, incidents |
-| [`docs/11-DECISIONS.md`](docs/11-DECISIONS.md) | Decision log and ADR index |
+```mermaid
+flowchart LR
+  Client["Client / Storefront"] --> Edge["Caddy Reverse Proxy\n(TLS + blocks public /metrics)"]
+  Edge --> API["API Server\n(Bun + ElysiaJS)"]
 
-## Target stack
+  API -->|"Drizzle ORM\n(FOR UPDATE locks)"| MySQL["MySQL 8.4\n(13 tables + transactional outbox)"]
+  API -->|"Rate limit + cache-aside\n(O(1) versioned keys)"| Redis["Redis 7"]
+  API -->|"Presigned PUT + verify"| MinIO["MinIO (S3-compatible)"]
+  API -->|"Checkout session + webhooks"| Stripe["Stripe / Mock Gateway"]
 
-| Layer | Choice |
-|---|---|
-| Runtime | Bun 1.3 |
-| API | ElysiaJS + TypeScript |
-| Database | MySQL 8.4 + Drizzle ORM |
-| Cache/queue | Redis 7 + BullMQ |
-| Object storage | MinIO (S3-compatible) |
-| Payments | Stripe + mock provider |
-| Observability | Pino, Prometheus, Grafana |
-| Local infra | Docker Compose |
-| Production | Single VPS, Docker Compose, Caddy |
-| CI/CD | GitHub Actions, GHCR, SSH deploy |
+  MySQL -->|"SELECT ... FOR UPDATE\nSKIP LOCKED"| Worker["BullMQ Worker\n(start:worker)"]
+  Redis <-->|"email & maintenance queues"| Worker
+  Worker -->|"Nodemailer SMTP"| Mail["SMTP / Mailpit (local)"]
 
-## Target layout
+  Prom["Prometheus"] -->|"GET /metrics (15s)"| API
+  Grafana["Grafana\n(API Overview Dashboard)"] --> Prom
+```
+
+### Key Engineering Capabilities (Live on `main`)
+- **Authentication & Security:** Argon2id password hashing, JWT access tokens + rotating SHA-256 refresh token families (`replaced_by_id` reuse detection revokes compromised sessions), customer/admin RBAC, CORS allowlist, security headers (`nosniff`, `DENY`), tiered Redis Lua rate limiter, and Pino log redaction.
+- **Catalog, Cache & Media:** Versioned O(1) Redis cache-aside (`catalog:v`, `catalog:products:list:v`) without `KEYS *`, indexed pagination/filtering (`idx_products_category_active_id`), presigned MinIO uploads with byte-size & magic/header verification.
+- **Atomic Checkout & Payments:** Sorted-product-ID `SELECT ... FOR UPDATE` stock reservation (zero oversell under concurrency), idempotent checkout (`Idempotency-Key` + canonical SHA-256 request hash returning `409 IDEMPOTENCY_CONFLICT` on mismatch), compensating stock/order cancellation if payment initialization fails, and Stripe webhook verification (`processed_events` deduplication + raw UTF-8 body signature check).
+- **Async Worker & Observability:** Outbox poller using `FOR UPDATE SKIP LOCKED` with exponential backoff, BullMQ DLQ retention (`removeOnFail: false`), idempotent scheduled cron jobs (`expire-pending-orders` >24h with stock restore, `prune-and-expire` for expired coupons + 30d/7d retention), Prometheus exposition (`GET /metrics`), provisioned Grafana dashboard, and timeout-bounded single-flight `SIGTERM` shutdown across API and worker.
+
+---
+
+## Stack & Repository Layout
+
+| Layer | Technology |
+| --- | --- |
+| Runtime & Package Manager | Bun `1.3.14` ([`.bun-version`](.bun-version)) |
+| Web Framework & Type-Safe Client | ElysiaJS `1.4` + TypeScript strict mode + Eden Treaty |
+| Database & Migrations | MySQL `8.4` + Drizzle ORM + `drizzle-kit` |
+| Cache & Queues | Redis `7` (`ioredis`) + BullMQ `6.7` |
+| Object Storage & Email | MinIO (`Bun.S3Client`) + Nodemailer (Mailpit in local dev) |
+| Payments | Stripe SDK `23` + deterministic `MockPaymentProvider` |
+| Observability | Pino JSON logs + `prom-client` `/metrics` + Prometheus + Grafana |
+| Linting & CI/CD | Biome + TypeScript + GitHub Actions + CodeQL + Trivy + Bun audit |
 
 ```text
-apps/api-elysia/
-benchmarks/api-elysia-raw/
-benchmarks/api-fastapi/
-benchmarks/api-rust-axum/
-benchmarks/shared/
-benchmarks/k6/
-benchmarks/seed/
-infra/
-docs/
-scripts/
-docker-compose.yml
+ecommerce-api-benchmark/
+├── apps/
+│   └── api-elysia/
+│       ├── drizzle/                  # SQL migrations & Drizzle snapshots
+│       ├── src/
+│       │   ├── async/                # BullMQ queues, worker runtime, outbox relay, email & crons
+│       │   ├── auth/                 # Argon2id, JWT, rotating refresh tokens, RBAC guards
+│       │   ├── cache/                # Versioned Redis & memory product cache-aside
+│       │   ├── catalog/              # Category & product repositories + slug utilities
+│       │   ├── commerce/             # Cart, coupons, checkout, stock locks, Stripe, outbox, reviews
+│       │   ├── config/               # Fail-fast env loader & secret redaction
+│       │   ├── db/                   # Pool, schema (13 tables), migrate, deterministic seeds
+│       │   ├── health/               # /health & /ready (MySQL, Redis, MinIO probes)
+│       │   ├── lifecycle/            # Single-flight timeout-bounded shutdown coordinator
+│       │   ├── media/                # S3 presign/verify/delete adapter + URL builder
+│       │   ├── metrics/              # MetricsRegistry (HTTP, cache, pool, dependency, BullMQ)
+│       │   ├── plugins/              # Security, request-logger, error-handler, metrics, OpenAPI
+│       │   ├── rate-limit/           # Tiered Redis Lua & memory limiters
+│       │   ├── routes/               # /api/v1 HTTP endpoints
+│       │   ├── index.ts              # HTTP API entrypoint
+│       │   └── worker.ts             # Dedicated BullMQ + outbox worker entrypoint
+│       └── test/
+│           ├── unit/                 # Fast offline unit tests (41 files)
+│           └── integration/          # Real MySQL/Redis/MinIO/SMTP/SIGTERM tests (33 files)
+├── infra/
+│   ├── Caddyfile                     # Reverse proxy (blocks public /metrics with 404)
+│   ├── docker-compose.prod.yml       # Production stack (api, worker, db, redis, minio, caddy, obs)
+│   ├── prometheus/prometheus.yml     # Scrapes api:3000/metrics every 15s
+│   ├── grafana/provisioning/         # Prometheus datasource + API Overview dashboard JSON
+│   ├── mysql/init/                   # Creates ecommerce_test DB locally
+│   └── scripts/                      # Deploy, rollback, and backup scripts
+├── docs/                             # Engineering handbook (workflow, contract, ERD, benchmark, runbook)
+├── docker-compose.yml                # Local Compose stack (core, obs, bench profiles)
+└── .github/workflows/                # CI, Deploy (gated by DEPLOY_ENABLED), CodeQL, Security, Release
 ```
 
-## Quick start
+*(Note: `benchmarks/` comparators and k6 scripts are scheduled for **M7** — see [`docs/09-BENCHMARK.md`](docs/09-BENCHMARK.md).)*
 
-These commands are the target contract and become available in M0/M1:
+---
 
+## API Endpoints Summary
+
+Full OpenAPI 3 specification and interactive docs are served at `GET /openapi.json` and `GET /docs`.
+
+| Area | Endpoints | Notes |
+| --- | --- | --- |
+| **System** | `GET /health`, `GET /ready`, `GET /metrics`, `GET /api/v1` | `/metrics` requires `METRICS_ENABLED=true` (blocked externally by Caddy) |
+| **Auth & Users** | `POST /api/v1/auth/{register,login,refresh,logout}`, `GET /api/v1/auth/me`, `PATCH /api/v1/users/me` | Cookie/body refresh rotation, session revocation on logout & reuse |
+| **Catalog & Media** | `GET/POST/PATCH/DELETE /api/v1/categories`, `GET/POST/PATCH/DELETE /api/v1/products`, `POST /api/v1/products/:id/images/{presign,confirm}`, `DELETE /api/v1/products/:id/images` | Admin writes invalidate product/catalog Redis cache versions atomically |
+| **Cart & Coupons** | `GET /api/v1/cart`, `POST /api/v1/cart/items`, `PATCH/DELETE /api/v1/cart/items/:id`, `GET/POST/PATCH/DELETE /api/v1/coupons`, `POST /api/v1/coupons/validate` | Enforces stock/color, active dates, min purchase, quota, per-user limit |
+| **Orders & Webhooks** | `GET/POST /api/v1/orders`, `GET /api/v1/orders/:id`, `POST /api/v1/orders/:id/{cancel,status}`, `POST /api/v1/webhooks/stripe` | Atomic checkout (`Idempotency-Key`), payment failure restock compensation |
+| **Reviews** | `GET/POST /api/v1/products/:id/reviews`, `PATCH/DELETE /api/v1/reviews/:id` | Verified-purchase delivered orders only; updates product ratings atomically |
+
+---
+
+## Quick Start (Local Development)
+
+### Prerequisites
+- **Bun** `1.3.14` (pinned in [`.bun-version`](.bun-version))
+- **Docker Engine** `24+` & **Docker Compose** `v2.20+`
+
+### Run Infrastructure, API, and Worker
 ```bash
+git clone https://github.com/rosyiddd666999/ecommerce-api-benchmark.git
+cd ecommerce-api-benchmark
+
 cp .env.example .env
 bun install
+
+# Start MySQL 8.4, Redis 7, MinIO, and Mailpit
 docker compose --profile core up -d
+
+# Apply schema migrations & deterministic seed
 bun run db:migrate
 bun run db:seed
+
+# Start HTTP API (watch mode) & dedicated BullMQ worker in separate terminals
 bun run dev
+bun run --cwd apps/api-elysia start:worker
 ```
 
-- API: `http://localhost:3000`
-- Health: `http://localhost:3000/health`
-- Readiness: `http://localhost:3000/ready`
-- OpenAPI UI: `http://localhost:3000/docs`
+Local service endpoints:
+- **API & Swagger UI:** `http://localhost:3000` (`/docs`, `/openapi.json`, `/health`, `/ready`)
+- **Mailpit SMTP / UI:** `127.0.0.1:1025` / `http://localhost:8025`
+- **MinIO Console:** `http://localhost:9001` (`minioadmin` / `minioadmin`)
+- **Prometheus & Grafana (optional observability profile):** run `docker compose --profile core --profile obs up -d` -> Prometheus `http://localhost:9090`, Grafana `http://localhost:3001` (`admin` / `admin`)
 
-Read [`docs/03-LOCAL-DEV.md`](docs/03-LOCAL-DEV.md) before starting.
+> [!TIP]
+> If host port `6379` is already occupied on your machine, start Compose and run commands with an alternate Redis port, e.g. `REDIS_PORT=6380 docker compose --profile core up -d` and `REDIS_URL="redis://127.0.0.1:6380"`.
 
-## Benchmark
+---
 
-The benchmark is not a marketing claim. It follows
-[`docs/09-BENCHMARK.md`](docs/09-BENCHMARK.md) and publishes raw artifacts under
-`benchmarks/results/`.
+## Testing & Verification
 
-Track A compares ElysiaJS, FastAPI, and Axum with identical endpoints, dataset,
-pool size, worker count, and no production middleware. Track B compares Elysia
-raw against the real production Elysia app with auth, rate limiting,
-idempotency, transactions, cache, metrics, and logs.
+Tests are split into two layers so fast feedback works offline while critical database, cache, storage, queue, and signal behaviors are proven against real services:
 
-Results will be published after M7. Performance benchmarks never run on
-GitHub-hosted runners.
+1. **Unit Suite (`bun run test:unit`):** Uses in-memory repositories/stores (`MemoryCacheStore`, `MemoryRateLimitStore`, etc.) and synthetic payloads. Requires **no Docker services or `.env`**.
+2. **Integration Suite (`bun run test:integration`):** Exercises real **MySQL 8.4**, **Redis 7**, **MinIO**, an in-process TCP **SMTP sink**, and live **API/Worker subprocess `SIGTERM`** shutdowns.
+   - Protected by [`assertSafeTestDatabaseUrl`](apps/api-elysia/test/integration/helpers/env.ts), refusing to run against non-test databases (`ecommerce_test`, `app_test`, or `*_test` only).
+   - Defaults to `mysql://app:app@127.0.0.1:3306/ecommerce_test` and `redis://127.0.0.1:6379` unless `TEST_DATABASE_URL` / `REDIS_URL` are provided.
 
-## Contributing
+### Run Checks Locally
+```bash
+bun run lint
+bun run typecheck
+bun run test:unit
 
-Read [`CONTRIBUTING.md`](CONTRIBUTING.md) and
-[`docs/06-JUNIOR-PLAYBOOK.md`](docs/06-JUNIOR-PLAYBOOK.md). Every change starts
-with an issue and ends with a green `CI required` check.
+# With local Docker core profile running & ecommerce_test migrated:
+TEST_DATABASE_URL="mysql://app:app@127.0.0.1:3306/ecommerce_test" \
+REDIS_URL="redis://127.0.0.1:6379" \
+bun run test:integration
+```
 
-## Security
+### Latest Verified Results (`main` @ `6bcfa86`)
 
-Do not open public issues for vulnerabilities. See [`SECURITY.md`](SECURITY.md).
+| Check | Command | Observed Result |
+| --- | --- | --- |
+| Formatter & Linter | `bun run lint` (`biome check .`) | **154 files checked, 0 warnings/errors** |
+| Type Checking | `bun run typecheck` (`tsc --noEmit`) | **0 errors** |
+| Unit Tests | `bun run test:unit` | **94 pass, 0 fail** (`1,172` assertions across `41` files) |
+| Integration Tests | `bun run test:integration` | **36 pass, 0 fail** (`346` assertions across `33` files) |
+| GitHub Actions (`ci.yml`) | Pull Request & `main` CI | **14 / 14 active checks green** (`CI required`, `Unit tests`, `Integration tests`, `Lint & typecheck` + Drizzle migration drift guard, `Docker build`, `CodeQL`, `Trivy`, `Bun audit`, `Dependency review`) |
 
-## Legacy code
+*(Upcoming in **M6**: automated `80%` service-layer coverage threshold enforcement, OpenAPI & benchmark schema contract tests, and randomized `--randomize` flaky-test audit — results will be recorded here once M6 completes.)*
 
-The Express version is preserved in git history and will be tagged
-`archive/express-v1`. It is not the target architecture and is not deployed.
+---
+
+## Important Security & Operational Notes
+
+- **Production Config Fail-Fast:** [`loadConfig`](apps/api-elysia/src/config/env.ts) validates all required env vars at boot, rejects weak JWT secrets or `BENCHMARK_MODE=true` when `NODE_ENV=production`, and never logs secret values (`redactConfig`).
+- **Metrics Endpoint Protection:** Prometheus metrics at `GET /metrics` are gated by `METRICS_ENABLED` (`404` when false) and blocked from public internet traffic by [`infra/Caddyfile`](infra/Caddyfile) (`respond @metrics 404`).
+- **Benchmark Fairness Rules:** Benchmark apps under `benchmarks/` (M7) follow [`docs/09-BENCHMARK.md`](docs/09-BENCHMARK.md); the `X-Benchmark-User` header is never honored by the production `apps/api-elysia` app when `BENCHMARK_MODE=false`.
+- **CI Branch Protection:** GitHub ruleset enforces `CI required` as the single required check on `main`; VPS deployment in [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) is safely gated behind repository variable `DEPLOY_ENABLED=true`.
+- **Legacy Archive:** The prior Express 5 + Sequelize codebase is preserved under git tag `archive/express-v1` and is excluded from `main`.
+
+---
+
+## Engineering Handbook
+
+Full operational documentation lives under [`docs/`](docs/README.md):
+
+| Document | Topic |
+| --- | --- |
+| [`docs/01-WORKFLOW.md`](docs/01-WORKFLOW.md) | Branch naming, Conventional Commits, PRs, releases, hotfixes |
+| [`docs/02-ISSUES.md`](docs/02-ISSUES.md) | Milestones, labels, issue templates, DoR/DoD |
+| [`docs/03-LOCAL-DEV.md`](docs/03-LOCAL-DEV.md) | Local Docker setup, ports, migrations, seeds, troubleshooting |
+| [`docs/04-CI-CD.md`](docs/04-CI-CD.md) | GitHub Actions pipeline, GHCR, VPS deploy, rollback |
+| [`docs/05-ROADMAP.md`](docs/05-ROADMAP.md) | M0–M8 implementation roadmap & exit criteria |
+| [`docs/06-JUNIOR-PLAYBOOK.md`](docs/06-JUNIOR-PLAYBOOK.md) | Step-by-step execution loop |
+| [`docs/07-API-CONTRACT.md`](docs/07-API-CONTRACT.md) | Endpoint contracts, pagination, error envelopes |
+| [`docs/08-DATA-MODEL.md`](docs/08-DATA-MODEL.md) | MySQL schema, indexes, enums, seeding rules |
+| [`docs/09-BENCHMARK.md`](docs/09-BENCHMARK.md) | Track A / Track B multi-runtime benchmark protocol |
+| [`docs/10-RUNBOOK.md`](docs/10-RUNBOOK.md) | VPS provisioning, backups, restore, incident playbooks |
+| [`docs/11-DECISIONS.md`](docs/11-DECISIONS.md) | Architecture Decision Records (`docs/adr/`) |
+
+## Contributing & Security
+
+- Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a PR (`CI required` must pass).
+- Do not open public issues for security vulnerabilities; report privately per [`SECURITY.md`](SECURITY.md).

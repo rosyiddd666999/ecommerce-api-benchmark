@@ -1,6 +1,6 @@
 # Engineering Handbook
 
-This directory is the operating manual for the `niche-ecommerce-rest-api` rewrite.
+This directory is the operating manual for `ecommerce-api-benchmark`.
 It is written for a solo developer, a junior developer, or a low-reasoning coding
 model that needs explicit instructions.
 
@@ -52,7 +52,7 @@ Architecture Decision Records live in [`adr/`](./adr/).
 ## Target monorepo layout
 
 ```text
-niche-ecommerce-rest-api/
+ecommerce-api-benchmark/
 ├── apps/
 │   └── api-elysia/              # Production API (Bun + ElysiaJS + Drizzle)
 ├── benchmarks/
