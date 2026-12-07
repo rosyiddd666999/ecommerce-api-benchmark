@@ -5,6 +5,7 @@ WORKDIR /app
 
 COPY package.json bun.lock ./
 COPY apps/api-elysia/package.json ./apps/api-elysia/package.json
+COPY benchmarks/shared/package.json ./benchmarks/shared/package.json
 
 RUN bun install --frozen-lockfile --production
 

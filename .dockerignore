@@ -10,7 +10,10 @@ coverage
 docs
 infra
 scripts
-benchmarks
+benchmarks/*
+!benchmarks/shared
+benchmarks/shared/*
+!benchmarks/shared/package.json
 *.md
 *.log
 .DS_Store
