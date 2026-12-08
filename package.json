@@ -21,7 +21,8 @@
     "db:seed": "bun run --cwd apps/api-elysia db:seed",
     "db:seed:test": "bun run --cwd apps/api-elysia db:seed:test",
     "db:seed:bench": "bun run --cwd apps/api-elysia db:seed:bench",
-    "bench": "echo 'Benchmark suite is implemented in M7 (see docs/09-BENCHMARK.md).'"
+    "bench": "bun run benchmarks/runner/run-benchmark.ts",
+    "bench:contract": "bun run benchmarks/runner/verify-all.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
