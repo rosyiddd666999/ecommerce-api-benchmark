@@ -19,6 +19,7 @@ ENV BENCHMARK_MODE=true
 COPY --from=deps /app/package.json ./package.json
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/benchmarks/api-elysia-raw/package.json ./benchmarks/api-elysia-raw/package.json
+COPY --from=deps /app/benchmarks/api-elysia-raw/node_modules ./benchmarks/api-elysia-raw/node_modules
 COPY benchmarks/api-elysia-raw/src ./benchmarks/api-elysia-raw/src
 
 WORKDIR /app/benchmarks/api-elysia-raw
