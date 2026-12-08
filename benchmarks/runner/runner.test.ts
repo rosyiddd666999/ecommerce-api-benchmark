@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { analyzeK6RampNdjson } from "./calibrate-lib";
 import {
   parseDockerStatsLine,
   parseK6SummaryJson,
@@ -81,5 +82,59 @@ describe("Benchmark runner helpers", () => {
     const b = shuffleWithSeed(["a", "b", "c", "d"], 123);
     expect(a).toEqual(b);
     expect(a.sort()).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("extracts sustainable R and 0.6*R fixed rates from k6 ramp NDJSON", () => {
+    const t0 = Date.parse("2026-12-08T00:00:00.000Z");
+    const lines: string[] = [];
+    // Stage 1 (0..10s, target=500): low latency, zero error
+    for (let i = 0; i < 100; i += 1) {
+      const ts = new Date(t0 + i * 90).toISOString();
+      lines.push(
+        JSON.stringify({
+          type: "Point",
+          metric: "http_req_duration",
+          data: { time: ts, value: 12 },
+        }),
+      );
+      lines.push(
+        JSON.stringify({
+          type: "Point",
+          metric: "http_req_failed",
+          data: { time: ts, value: 0 },
+        }),
+      );
+    }
+    // Stage 2 (10..20s, target=1000): p95 > 200ms
+    for (let i = 0; i < 100; i += 1) {
+      const ts = new Date(t0 + 10_500 + i * 90).toISOString();
+      lines.push(
+        JSON.stringify({
+          type: "Point",
+          metric: "http_req_duration",
+          data: { time: ts, value: 350 },
+        }),
+      );
+      lines.push(
+        JSON.stringify({
+          type: "Point",
+          metric: "http_req_failed",
+          data: { time: ts, value: 0 },
+        }),
+      );
+    }
+
+    const res = analyzeK6RampNdjson({
+      ndjson: lines.join("\n"),
+      target: "read",
+      startRate: 0,
+      maxRate: 1000,
+      steps: 2,
+      stageSeconds: 10,
+    });
+    expect(res.stages[0]?.withinSlo).toBe(true);
+    expect(res.stages[1]?.withinSlo).toBe(false);
+    expect(res.maxSustainableRateR).toBe(10); // 100 reqs / 10s = 10 achievedRps
+    expect(res.recommendedFixedRate).toBe(10);
   });
 });
