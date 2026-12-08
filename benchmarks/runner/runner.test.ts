@@ -1,4 +1,12 @@
 import { describe, expect, it } from "bun:test";
+import {
+  aggregateBenchmarkMeta,
+  type BenchmarkMetaJson,
+  renderResultsCsv,
+  renderSummaryMarkdown,
+  renderTrackASvgChart,
+  renderTrackBSvgChart,
+} from "./aggregate-lib";
 import { analyzeK6RampNdjson } from "./calibrate-lib";
 import {
   parseDockerStatsLine,
@@ -136,5 +144,130 @@ describe("Benchmark runner helpers", () => {
     expect(res.stages[1]?.withinSlo).toBe(false);
     expect(res.maxSustainableRateR).toBe(10); // 100 reqs / 10s = 10 achievedRps
     expect(res.recommendedFixedRate).toBe(10);
+  });
+
+  it("aggregates Track A/B meta into CSV, SVG charts, and summary Markdown", () => {
+    const sampleMeta: BenchmarkMetaJson = {
+      generatedAt: "2026-12-08T06:00:00.000Z",
+      commitSha: "abcdef123456",
+      gitDirty: false,
+      topology: "co-located",
+      hardware: {
+        hostname: "host",
+        cpuModel: "Test CPU",
+        cpuCount: 8,
+        totalMemoryBytes: 8 * 1024 ** 3,
+        dockerVersion: "Docker 29",
+        k6Image: "grafana/k6:0.54.0",
+        containerLimits: {
+          app: { cpus: 2, mem: "1g" },
+          mysql: {
+            cpus: 1.5,
+            mem: "2g",
+            bufferPoolSize: "512M",
+            maxConnections: 100,
+          },
+          redis: { cpus: 0.25, mem: "256m" },
+          k6: { cpus: 1 },
+        },
+      },
+      protocol: {
+        runs: 3,
+        duration: "60s",
+        warmupDuration: "20s",
+        cooldownSec: 20,
+        readRate: 855,
+        writeRate: 200,
+        healthRate: 1694,
+        trackBRateLimits: { RATE_LIMIT_ENABLED: true },
+        seed: 42,
+        scenarioOrder: { read: ["rust-axum", "elysia-raw"] },
+      },
+      apps: {
+        "rust-axum": {
+          buildTimeMs: 2500,
+          imageSizeBytes: 140 * 1024 ** 2,
+          imageSizeMb: 140,
+          loc: { files: 6, nonEmptyLines: 1200 },
+          coldStartMs: [950, 960, 970],
+        },
+        "elysia-raw": {
+          buildTimeMs: 2100,
+          imageSizeBytes: 412 * 1024 ** 2,
+          imageSizeMb: 412,
+          loc: { files: 4, nonEmptyLines: 900 },
+          coldStartMs: [1050, 1060, 1070],
+        },
+        "elysia-prod-warm": {
+          buildTimeMs: 2200,
+          imageSizeBytes: 413 * 1024 ** 2,
+          imageSizeMb: 413,
+          loc: { files: 71, nonEmptyLines: 13500 },
+          coldStartMs: [1370],
+        },
+      },
+      runs: [
+        {
+          appId: "rust-axum",
+          track: "A",
+          scenario: "read",
+          run: 1,
+          targetRate: 855,
+          duration: "60s",
+          coldStartMs: 950,
+          rps: 855,
+          requestsTotal: 51300,
+          errorRatePct: 0,
+          p50Ms: 0.7,
+          p95Ms: 1.0,
+          p99Ms: 20,
+          avgMs: 0.8,
+          minMs: 0.2,
+          maxMs: 30,
+          avgCpuPct: 35,
+          peakMemMb: 8,
+          mysqlThreadsConnected: 11,
+          redisCacheStats: null,
+          summaryFile: "rust-axum-read-run1.json",
+        },
+        {
+          appId: "elysia-prod-warm",
+          track: "B",
+          scenario: "read",
+          run: 1,
+          targetRate: 855,
+          duration: "60s",
+          coldStartMs: 1370,
+          rps: 854.9,
+          requestsTotal: 51294,
+          errorRatePct: 0,
+          p50Ms: 0.85,
+          p95Ms: 2.1,
+          p99Ms: 50,
+          avgMs: 0.9,
+          minMs: 0.2,
+          maxMs: 70,
+          avgCpuPct: 65,
+          peakMemMb: 104,
+          mysqlThreadsConnected: 11,
+          redisCacheStats: {
+            keyspaceHits: 100,
+            keyspaceMisses: 100,
+            hitRatioPct: 50,
+          },
+          summaryFile: "elysia-prod-warm-read-run1.json",
+        },
+      ],
+    };
+
+    const summary = aggregateBenchmarkMeta(sampleMeta);
+    expect(summary.rows).toHaveLength(2);
+    expect(summary.rows[0]?.appId).toBe("rust-axum");
+    expect(renderResultsCsv(summary)).toContain(
+      "read,rust-axum,A,855,1,855.00",
+    );
+    expect(renderTrackASvgChart(summary)).toContain("<svg");
+    expect(renderTrackBSvgChart(summary)).toContain("Track B Benchmark");
+    expect(renderSummaryMarkdown(summary)).toContain("Benchmark Summary");
   });
 });

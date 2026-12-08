@@ -21,7 +21,7 @@ The core production platform (`M0`–`M5`) is **implemented, tested against real
 | **M4 — Commerce Core** | Cart API, coupons, `SELECT ... FOR UPDATE` atomic checkout, Stripe Checkout + mock adapter, `Idempotency-Key` hashing, webhook dedup, order transitions, outbox rows, reviews | Completed |
 | **M5 — Async & Observability** | BullMQ `email` & `maintenance` queues, `FOR UPDATE SKIP LOCKED` outbox relay, Nodemailer emails, cron order expiry & pruning, Prometheus `/metrics`, Grafana dashboard, `SIGTERM` graceful shutdown | Completed |
 | **M6 — Tests & CI** | Service-layer 80% LCOV coverage gate, OpenAPI/benchmark contract suite, randomized flaky audit | Completed |
-| **M7 — Benchmark** | Raw comparators (`ElysiaJS`, `FastAPI`, `Axum`), Track A & Track B k6 workloads, raw artifacts | Planned |
+| **M7 — Benchmark** | Raw comparators (`ElysiaJS`, `FastAPI`, `Axum`), Track A & Track B k6 workloads, CSV/JSON/SVG artifacts | Completed |
 | **M8 — Docs & Deploy** | Production VPS setup (`Caddy` + Compose + GHCR + rollback scripts) and release notes | Planned |
 
 ---
@@ -257,6 +257,40 @@ bun run test:coverage
 | `src/commerce/outbox.ts` | 28 | 28 | 100.00% |
 | `src/commerce/stripe-webhook.ts` | 67 | 67 | 100.00% |
 | `src/media/url.ts` | 10 | 10 | 100.00% |
+
+</details>
+
+---
+
+### Multi-Runtime Benchmark Results (`M7` Complete — `co-located`)
+
+> **Methodology & Environment:** Measured on an `8 vCPU` host (`AMD Ryzen 3 7320U`, `7.0 GiB` RAM, Docker `29.8.2`) with strict uniform container limits (**App** `2.0 CPU / 1 GB`, **MySQL 8.4** `1.5 CPU / 2 GB` & `512M` InnoDB buffer pool, **Redis 7** `0.25 CPU / 256 MB`, **k6** `1.0 CPU` co-located), `1` worker/process per app, and `DATABASE_POOL_SIZE=10`. Rates were calibrated via `ramp.js` on `api-elysia-raw` (`0.6 × R`), executing `3 × 60s` measured runs per scenario with `20s` warmup and `20s` cooldown in randomized app order. Full protocol & raw artifacts: [`SUMMARY.md`](benchmarks/results/2026-12-08T045012Z/SUMMARY.md) · [`results.csv`](benchmarks/results/2026-12-08T045012Z/results.csv) · [`summary.json`](benchmarks/results/2026-12-08T045012Z/summary.json) · [`meta.json`](benchmarks/results/2026-12-08T045012Z/meta.json).
+
+#### Track A — Raw Comparator Comparison (`Rust Axum` vs `Elysia Raw` vs `FastAPI`)
+
+![Track A Benchmark Comparison](docs/assets/benchmark-track-a.svg)
+
+| Scenario | App | RPS Median (Min–Max) | p50 | p95 | p99 | Error % | CPU % | Peak RAM | Image MB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Read (`855 req/s`) | `rust-axum` | **854.98** (`854.98–855.00`) | 0.73 ms | **0.99 ms** | 21.93 ms | 0.00% | 36.6% | **7.9 MB** | **134.0 MB** |
+| Read (`855 req/s`) | `elysia-raw` | **855.00** (`854.99–855.00`) | 0.78 ms | 1.08 ms | **14.81 ms** | 0.00% | **34.4%** | 38.0 MB | 412.8 MB |
+| Read (`855 req/s`) | `fastapi` *(saturated)* | 335.33 (`333.26–336.32`) | 2.15 s | 10.74 s | 60.00 s | 0.04% | 104.8% | 158.6 MB | 299.6 MB |
+| Write Dist (`200 req/s`) | `elysia-raw` | **200.00** (`200.00–200.00`) | **4.12 ms** | **5.77 ms** | **61.40 ms** | 0.00% | 22.0% | 39.1 MB | 412.8 MB |
+| Write Dist (`200 req/s`) | `rust-axum` | **200.00** (`200.00–200.00`) | 4.44 ms | 7.36 ms | 62.68 ms | 0.00% | **19.8%** | **9.7 MB** | **134.0 MB** |
+| Write Dist (`200 req/s`) | `fastapi` *(saturated)* | 179.73 (`179.29–179.85`) | 1.52 s | 5.62 s | 14.68 s | 0.00% | 123.5% | 132.0 MB | 299.6 MB |
+
+#### Track B — Production Machinery Cost (`Elysia Raw` vs `apps/api-elysia`)
+
+![Track B Production Machinery Overhead](docs/assets/benchmark-track-b.svg)
+
+<details>
+<summary>Full Track B, Hot-Row Contention, &amp; Baseline `/health` Metrics (plus Cold Start &amp; LoC)</summary>
+
+- **Track B Read (`855 req/s`):** `elysia-prod-warm` achieved `854.99 RPS` (`p50 0.85 ms`, `p95 2.18 ms`, `p99 75.70 ms`, `66.3%` CPU, `104.1 MB` RAM); `elysia-prod-cold` achieved `854.99 RPS` (`p50 0.86 ms`, `p95 2.20 ms`, `p99 74.09 ms`, `67.5%` CPU, `123.1 MB` RAM).
+- **Track B Write Distributed (`200 req/s`):** `elysia-prod-warm` achieved `199.98 RPS` (`p50 10.67 ms`, `p95 23.70 ms`, `p99 112.67 ms`, `72.2%` CPU, `126.9 MB` RAM, `0.00%` errors) — measuring `+6.55 ms` median / `+17.93 ms` p95 overhead from JWT auth, Redis rate limiting, Pino `info` logs, Prometheus metrics, and cache invalidation.
+- **Hot-Row Contention (`product_id=1` @ `200 req/s`):** `elysia-raw` `200.00 RPS` (`p95 8.66 ms`), `rust-axum` `200.00 RPS` (`p95 8.80 ms`), `elysia-prod-warm` `168.88 RPS` (`p95 5.91 s`), `fastapi` `99.29 RPS` (`p95 9.02 s`, `0.07%` err).
+- **Baseline `/health` (`1,694 req/s`):** `rust-axum` `1,694.00 RPS` (`p95 0.38 ms`, `8.5 MB`), `fastapi` `1,693.99 RPS` (`p95 0.86 ms`, `86.7 MB`), `elysia-prod-warm` `1,693.84 RPS` (`p95 0.79 ms`, `93.5 MB`), `elysia-raw` `1,621.53 RPS` (`p95 7.54 ms`, `22.9 MB`).
+- **Source Footprint & Cold Start:** `rust-axum` `1,239` LoC / `963 ms` cold start; `fastapi` `836` LoC / `2,002 ms`; `elysia-raw` `938` LoC / `1,065 ms`; `apps/api-elysia` `13,547` LoC / `1,375 ms`.
 
 </details>
 
