@@ -18,6 +18,12 @@ benchmarks/shared/*
 benchmarks/api-elysia-raw/*
 !benchmarks/api-elysia-raw/package.json
 !benchmarks/api-elysia-raw/src
+!benchmarks/api-fastapi
+benchmarks/api-fastapi/*
+!benchmarks/api-fastapi/pyproject.toml
+!benchmarks/api-fastapi/.python-version
+!benchmarks/api-fastapi/uv.lock
+!benchmarks/api-fastapi/app
 *.md
 *.log
 .DS_Store
