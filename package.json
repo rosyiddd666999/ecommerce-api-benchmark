@@ -4,7 +4,8 @@
   "private": true,
   "workspaces": [
     "apps/*",
-    "benchmarks/shared"
+    "benchmarks/shared",
+    "benchmarks/api-elysia-raw"
   ],
   "scripts": {
     "dev": "bun run --cwd apps/api-elysia dev",

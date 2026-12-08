@@ -33,6 +33,14 @@
         "drizzle-kit": "^0.31.11",
       },
     },
+    "benchmarks/api-elysia-raw": {
+      "name": "@ecommerce-benchmark/api-elysia-raw",
+      "version": "0.1.0",
+      "dependencies": {
+        "elysia": "^1.4.32",
+        "mysql2": "^3.26.1",
+      },
+    },
     "benchmarks/shared": {
       "name": "@ecommerce-benchmark/shared",
       "version": "0.1.0",
@@ -64,6 +72,8 @@
     "@borewit/text-codec": ["@borewit/text-codec@0.2.3", "", {}, "sha512-49CycTz1aAZmvFcwkeFyhud1HUmRIB5Tabf7ALV+VA4Iu85MTfz2cUwzPagMFAdVBvrWdkCxG67I30tUwwpKsw=="],
 
     "@drizzle-team/brocli": ["@drizzle-team/brocli@0.10.2", "", {}, "sha512-z33Il7l5dKjUgGULTqBsQBQwckHh5AbIuxhdsIxDDiZAzBOrZO6q9ogcWC65kU382AfynTfgNumVcNIjuIua6w=="],
+
+    "@ecommerce-benchmark/api-elysia-raw": ["@ecommerce-benchmark/api-elysia-raw@workspace:benchmarks/api-elysia-raw"],
 
     "@ecommerce-benchmark/shared": ["@ecommerce-benchmark/shared@workspace:benchmarks/shared"],
 
