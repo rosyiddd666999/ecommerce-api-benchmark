@@ -1,0 +1,265 @@
+{
+  "generatedAt": "2026-12-08T04:49:13.866Z",
+  "mysqlBufferPoolSize": "512M",
+  "topology": "co-located",
+  "read": {
+    "target": "read",
+    "stages": [
+      {
+        "stageIndex": 1,
+        "targetRate": 195,
+        "achievedRps": 122.75,
+        "requestCount": 1473,
+        "errorRatePct": 0,
+        "p95Ms": 1.74,
+        "withinSlo": true
+      },
+      {
+        "stageIndex": 2,
+        "targetRate": 340,
+        "achievedRps": 267.75,
+        "requestCount": 3213,
+        "errorRatePct": 0,
+        "p95Ms": 2.26,
+        "withinSlo": true
+      },
+      {
+        "stageIndex": 3,
+        "targetRate": 485,
+        "achievedRps": 412.75,
+        "requestCount": 4953,
+        "errorRatePct": 0,
+        "p95Ms": 1.53,
+        "withinSlo": true
+      },
+      {
+        "stageIndex": 4,
+        "targetRate": 630,
+        "achievedRps": 557.75,
+        "requestCount": 6693,
+        "errorRatePct": 0,
+        "p95Ms": 1.56,
+        "withinSlo": true
+      },
+      {
+        "stageIndex": 5,
+        "targetRate": 775,
+        "achievedRps": 702.83,
+        "requestCount": 8434,
+        "errorRatePct": 0,
+        "p95Ms": 1.83,
+        "withinSlo": true
+      },
+      {
+        "stageIndex": 6,
+        "targetRate": 920,
+        "achievedRps": 847.75,
+        "requestCount": 10173,
+        "errorRatePct": 0,
+        "p95Ms": 2.13,
+        "withinSlo": true
+      },
+      {
+        "stageIndex": 7,
+        "targetRate": 1065,
+        "achievedRps": 992.75,
+        "requestCount": 11913,
+        "errorRatePct": 0,
+        "p95Ms": 2.74,
+        "withinSlo": true
+      },
+      {
+        "stageIndex": 8,
+        "targetRate": 1210,
+        "achievedRps": 1137.75,
+        "requestCount": 13653,
+        "errorRatePct": 0,
+        "p95Ms": 3.53,
+        "withinSlo": true
+      },
+      {
+        "stageIndex": 9,
+        "targetRate": 1355,
+        "achievedRps": 1282.75,
+        "requestCount": 15393,
+        "errorRatePct": 0,
+        "p95Ms": 1.98,
+        "withinSlo": true
+      },
+      {
+        "stageIndex": 10,
+        "targetRate": 1500,
+        "achievedRps": 1425,
+        "requestCount": 17100,
+        "errorRatePct": 0,
+        "p95Ms": 4.52,
+        "withinSlo": true
+      }
+    ],
+    "maxSustainableRateR": 1425,
+    "recommendedFixedRate": 855
+  },
+  "write": {
+    "target": "write",
+    "stages": [
+      {
+        "stageIndex": 1,
+        "targetRate": 72,
+        "achievedRps": 48.83,
+        "requestCount": 586,
+        "errorRatePct": 0,
+        "p95Ms": 9.27,
+        "withinSlo": true
+      },
+      {
+        "stageIndex": 2,
+        "targetRate": 119,
+        "achievedRps": 95.83,
+        "requestCount": 1150,
+        "errorRatePct": 0,
+        "p95Ms": 9.86,
+        "withinSlo": true
+      },
+      {
+        "stageIndex": 3,
+        "targetRate": 166,
+        "achievedRps": 142.75,
+        "requestCount": 1713,
+        "errorRatePct": 0,
+        "p95Ms": 9.71,
+        "withinSlo": true
+      },
+      {
+        "stageIndex": 4,
+        "targetRate": 213,
+        "achievedRps": 189.83,
+        "requestCount": 2278,
+        "errorRatePct": 0,
+        "p95Ms": 10.04,
+        "withinSlo": true
+      },
+      {
+        "stageIndex": 5,
+        "targetRate": 259,
+        "achievedRps": 236.25,
+        "requestCount": 2835,
+        "errorRatePct": 0,
+        "p95Ms": 9.43,
+        "withinSlo": true
+      },
+      {
+        "stageIndex": 6,
+        "targetRate": 306,
+        "achievedRps": 282.75,
+        "requestCount": 3393,
+        "errorRatePct": 0,
+        "p95Ms": 11.75,
+        "withinSlo": true
+      },
+      {
+        "stageIndex": 7,
+        "targetRate": 353,
+        "achievedRps": 329.83,
+        "requestCount": 3958,
+        "errorRatePct": 0,
+        "p95Ms": 19.02,
+        "withinSlo": true
+      },
+      {
+        "stageIndex": 8,
+        "targetRate": 400,
+        "achievedRps": 374.33,
+        "requestCount": 4492,
+        "errorRatePct": 0,
+        "p95Ms": 14.98,
+        "withinSlo": true
+      }
+    ],
+    "maxSustainableRateR": 374,
+    "recommendedFixedRate": 200
+  },
+  "health": {
+    "target": "health",
+    "stages": [
+      {
+        "stageIndex": 1,
+        "targetRate": 550,
+        "achievedRps": 375.2,
+        "requestCount": 3752,
+        "errorRatePct": 0,
+        "p95Ms": 0.44,
+        "withinSlo": true
+      },
+      {
+        "stageIndex": 2,
+        "targetRate": 900,
+        "achievedRps": 725.2,
+        "requestCount": 7252,
+        "errorRatePct": 0,
+        "p95Ms": 0.41,
+        "withinSlo": true
+      },
+      {
+        "stageIndex": 3,
+        "targetRate": 1250,
+        "achievedRps": 1075.2,
+        "requestCount": 10752,
+        "errorRatePct": 0,
+        "p95Ms": 0.42,
+        "withinSlo": true
+      },
+      {
+        "stageIndex": 4,
+        "targetRate": 1600,
+        "achievedRps": 1425.1,
+        "requestCount": 14251,
+        "errorRatePct": 0,
+        "p95Ms": 0.43,
+        "withinSlo": true
+      },
+      {
+        "stageIndex": 5,
+        "targetRate": 1950,
+        "achievedRps": 1775.3,
+        "requestCount": 17753,
+        "errorRatePct": 0,
+        "p95Ms": 0.45,
+        "withinSlo": true
+      },
+      {
+        "stageIndex": 6,
+        "targetRate": 2300,
+        "achievedRps": 2125.2,
+        "requestCount": 21252,
+        "errorRatePct": 0,
+        "p95Ms": 0.63,
+        "withinSlo": true
+      },
+      {
+        "stageIndex": 7,
+        "targetRate": 2650,
+        "achievedRps": 2475.1,
+        "requestCount": 24751,
+        "errorRatePct": 0,
+        "p95Ms": 0.58,
+        "withinSlo": true
+      },
+      {
+        "stageIndex": 8,
+        "targetRate": 3000,
+        "achievedRps": 2823.4,
+        "requestCount": 28234,
+        "errorRatePct": 0,
+        "p95Ms": 0.99,
+        "withinSlo": true
+      }
+    ],
+    "maxSustainableRateR": 2823,
+    "recommendedFixedRate": 1694
+  },
+  "recommendedRates": {
+    "healthRate": 1694,
+    "readRate": 855,
+    "writeRate": 200
+  }
+}

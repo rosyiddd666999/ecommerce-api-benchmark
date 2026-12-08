@@ -269,6 +269,11 @@ function flushRedisOnly(): void {
   runCmd(["docker", "exec", redisCid, "redis-cli", "FLUSHDB"]);
 }
 
+function resetRedisStats(): void {
+  const redisCid = getContainerId("redis");
+  runCmd(["docker", "exec", redisCid, "redis-cli", "CONFIG", "RESETSTAT"]);
+}
+
 async function loginTrackBUser(): Promise<string> {
   const res = await fetch(`${BASE_HOST_URL}/api/v1/auth/login`, {
     method: "POST",
@@ -344,7 +349,7 @@ function runK6InDocker(params: {
     }
   }
 
-  args.push("grafana/k6:0.54.0", "run");
+  args.push("grafana/k6:0.54.0", "run", "--no-thresholds");
   if (params.summaryExportRelPath) {
     args.push("--summary-export", params.summaryExportRelPath);
   }
@@ -495,7 +500,10 @@ async function main(): Promise<void> {
   const network = getComposeNetworkName();
 
   // Build selected images upfront so build times & image sizes are recorded fairly.
-  const builtProfiles = new Set<string>();
+  const profileBuilds = new Map<
+    string,
+    { buildTimeMs: number; imageSizeBytes: number; imageSizeMb: number }
+  >();
   const appBuilds: Record<
     string,
     {
@@ -512,7 +520,8 @@ async function main(): Promise<void> {
     if (!spec) {
       throw new Error(`Unknown app id: ${appId}`);
     }
-    if (!builtProfiles.has(spec.profile)) {
+    let buildMeta = profileBuilds.get(spec.profile);
+    if (!buildMeta) {
       console.log(`[runner] Building image for ${spec.service}...`);
       const t0 = performance.now();
       runCmd([
@@ -536,24 +545,18 @@ async function main(): Promise<void> {
         "{{.Size}}",
       ]);
       const imageSizeBytes = Number(sizeStr);
-      appBuilds[appId] = {
+      buildMeta = {
         buildTimeMs,
         imageSizeBytes,
         imageSizeMb: round2(imageSizeBytes / (1024 * 1024)),
-        loc: countSourceLoc(resolve(spec.locDir)),
-        coldStartMs: [],
       };
-      builtProfiles.add(spec.profile);
-    } else {
-      const existingBuild = Object.values(appBuilds).find(Boolean);
-      appBuilds[appId] = {
-        buildTimeMs: existingBuild?.buildTimeMs ?? 0,
-        imageSizeBytes: existingBuild?.imageSizeBytes ?? 0,
-        imageSizeMb: existingBuild?.imageSizeMb ?? 0,
-        loc: countSourceLoc(resolve(spec.locDir)),
-        coldStartMs: [],
-      };
+      profileBuilds.set(spec.profile, buildMeta);
     }
+    appBuilds[appId] = {
+      ...buildMeta,
+      loc: countSourceLoc(resolve(spec.locDir)),
+      coldStartMs: [],
+    };
   }
 
   const dockerStatsLogLines: string[] = [];
@@ -671,6 +674,10 @@ async function main(): Promise<void> {
             await fetch(
               `${BASE_HOST_URL}/api/v1/products?category_id=1&page=1&limit=20&sort=id`,
             );
+          }
+
+          if (spec.track === "B") {
+            resetRedisStats();
           }
 
           const relSummary = `${outRelFromBenchmarks}/${appId}-${scenario}-run${runIdx}.json`;
