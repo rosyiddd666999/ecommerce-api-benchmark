@@ -24,6 +24,12 @@ benchmarks/api-fastapi/*
 !benchmarks/api-fastapi/.python-version
 !benchmarks/api-fastapi/uv.lock
 !benchmarks/api-fastapi/app
+!benchmarks/api-rust-axum
+benchmarks/api-rust-axum/*
+!benchmarks/api-rust-axum/Cargo.toml
+!benchmarks/api-rust-axum/Cargo.lock
+!benchmarks/api-rust-axum/rust-toolchain.toml
+!benchmarks/api-rust-axum/src
 *.md
 *.log
 .DS_Store
