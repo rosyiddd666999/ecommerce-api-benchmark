@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 370" width="920" height="370" role="img" aria-label="Track B Production Machinery Overhead">
+  <rect width="920" height="370" rx="12" fill="#f8fafc" />
+  <text x="24" y="34" font-size="19" font-weight="700" fill="#0f172a">Track B Benchmark: Cost of Production Machinery (Elysia Raw vs Production)</text>
+  <text x="24" y="56" font-size="12.5" fill="#475569">Production includes JWT auth, Redis rate limiting, idempotency, Redis product cache, Pino logs (info), and Prometheus /metrics</text>
+  <line x1="24" y1="70" x2="896" y2="70" stroke="#e2e8f0" />
+  
+  <text x="24" y="101" font-size="12.5" font-weight="600" fill="#1e293b">Read: Elysia Raw (MySQL)</text>
+  <rect x="248" y="86" width="360" height="20" rx="5" fill="#e2e8f0" />
+  <rect x="248" y="86" width="360" height="20" rx="5" fill="#0ea5e9" />
+  <text x="620" y="101" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="#0f172a">855.0/855 RPS · p50 0.78ms · p95 1.08ms · 34% CPU</text>
+  <text x="24" y="135" font-size="12.5" font-weight="600" fill="#1e293b">Read: Elysia Prod (Cache Warm)</text>
+  <rect x="248" y="120" width="360" height="20" rx="5" fill="#e2e8f0" />
+  <rect x="248" y="120" width="360" height="20" rx="5" fill="#6366f1" />
+  <text x="620" y="135" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="#0f172a">855.0/855 RPS · p50 0.85ms · p95 2.18ms · 66% CPU</text>
+  <text x="24" y="169" font-size="12.5" font-weight="600" fill="#1e293b">Read: Elysia Prod (Cache Cold)</text>
+  <rect x="248" y="154" width="360" height="20" rx="5" fill="#e2e8f0" />
+  <rect x="248" y="154" width="360" height="20" rx="5" fill="#8b5cf6" />
+  <text x="620" y="169" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="#0f172a">855.0/855 RPS · p50 0.86ms · p95 2.20ms · 68% CPU</text>
+  <text x="24" y="203" font-size="12.5" font-weight="600" fill="#1e293b">Write Dist: Elysia Raw</text>
+  <rect x="248" y="188" width="360" height="20" rx="5" fill="#e2e8f0" />
+  <rect x="248" y="188" width="360" height="20" rx="5" fill="#0ea5e9" />
+  <text x="620" y="203" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="#0f172a">200.0/200 RPS · p50 4.12ms · p95 5.77ms · 22% CPU</text>
+  <text x="24" y="237" font-size="12.5" font-weight="600" fill="#1e293b">Write Dist: Elysia Prod (Full Stack)</text>
+  <rect x="248" y="222" width="360" height="20" rx="5" fill="#e2e8f0" />
+  <rect x="248" y="222" width="359.96" height="20" rx="5" fill="#6366f1" />
+  <text x="620" y="237" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="#0f172a">200.0/200 RPS · p50 10.67ms · p95 23.70ms · 72% CPU</text>
+  <text x="24" y="271" font-size="12.5" font-weight="600" fill="#1e293b">Write Hot: Elysia Raw</text>
+  <rect x="248" y="256" width="360" height="20" rx="5" fill="#e2e8f0" />
+  <rect x="248" y="256" width="360" height="20" rx="5" fill="#0ea5e9" />
+  <text x="620" y="271" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="#0f172a">200.0/200 RPS · p50 4.12ms · p95 8.66ms · 22% CPU</text>
+  <text x="24" y="305" font-size="12.5" font-weight="600" fill="#1e293b">Write Hot: Elysia Prod (Full Stack)</text>
+  <rect x="248" y="290" width="360" height="20" rx="5" fill="#e2e8f0" />
+  <rect x="248" y="290" width="303.98" height="20" rx="5" fill="#ec4899" />
+  <text x="620" y="305" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="#0f172a">168.9/200 RPS · p50 3.83s · p95 5.91s · 78% CPU</text>
+  <text x="24" y="356" font-size="11.5" fill="#64748b">Co-located Docker run (5742daa) · Track B compares Elysia Raw exclusively against apps/api-elysia.</text>
+</svg>

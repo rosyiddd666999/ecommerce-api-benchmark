@@ -22,6 +22,7 @@
     "db:seed:test": "bun run --cwd apps/api-elysia db:seed:test",
     "db:seed:bench": "bun run --cwd apps/api-elysia db:seed:bench",
     "bench": "bun run benchmarks/runner/run-benchmark.ts",
+    "bench:aggregate": "bun run benchmarks/runner/aggregate.ts",
     "bench:calibrate": "bun run benchmarks/runner/calibrate.ts",
     "bench:contract": "bun run benchmarks/runner/verify-all.ts"
   },

@@ -1,0 +1,913 @@
+{
+  "generatedAt": "2026-12-08T06:02:18.475Z",
+  "commitSha": "5742daabd211262d87240e1ea7f994ddd58c53ed",
+  "topology": "co-located",
+  "hardware": {
+    "hostname": "E1404FA",
+    "cpuModel": "AMD Ryzen 3 7320U with Radeon Graphics",
+    "cpuCount": 8,
+    "totalMemoryBytes": 7521656832,
+    "dockerVersion": "Docker version 29.8.2, build 7fc2dff",
+    "k6Image": "grafana/k6:0.54.0",
+    "containerLimits": {
+      "app": {
+        "cpus": 2,
+        "mem": "1g"
+      },
+      "mysql": {
+        "cpus": 1.5,
+        "mem": "2g",
+        "bufferPoolSize": "512M",
+        "maxConnections": 100
+      },
+      "redis": {
+        "cpus": 0.25,
+        "mem": "256m"
+      },
+      "k6": {
+        "cpus": 1
+      }
+    }
+  },
+  "protocol": {
+    "runs": 3,
+    "duration": "60s",
+    "warmupDuration": "20s",
+    "cooldownSec": 20,
+    "readRate": 855,
+    "writeRate": 200,
+    "healthRate": 1694,
+    "trackBRateLimits": {
+      "RATE_LIMIT_ENABLED": true,
+      "RATE_LIMIT_AUTH_MAX": 1000000,
+      "RATE_LIMIT_PRODUCTS_MAX": 1000000,
+      "RATE_LIMIT_ORDERS_MAX": 1000000,
+      "RATE_LIMIT_API_MAX": 1000000
+    },
+    "seed": 1409082569,
+    "scenarioOrder": {
+      "health": ["rust-axum", "elysia-prod-warm", "fastapi", "elysia-raw"],
+      "read": [
+        "elysia-raw",
+        "fastapi",
+        "rust-axum",
+        "elysia-prod-cold",
+        "elysia-prod-warm"
+      ],
+      "write": ["rust-axum", "fastapi", "elysia-prod-warm", "elysia-raw"],
+      "hot": ["elysia-raw", "rust-axum", "elysia-prod-warm", "fastapi"]
+    }
+  },
+  "rows": [
+    {
+      "scenario": "health",
+      "appId": "rust-axum",
+      "track": "A",
+      "targetRate": 1694,
+      "runsCount": 3,
+      "rps": {
+        "median": 1694,
+        "min": 1693.37,
+        "max": 1694.01,
+        "variancePct": 0.04
+      },
+      "p50Ms": {
+        "median": 0.21,
+        "min": 0.2,
+        "max": 0.21,
+        "variancePct": 4.76
+      },
+      "p95Ms": {
+        "median": 0.38,
+        "min": 0.35,
+        "max": 0.39,
+        "variancePct": 10.53
+      },
+      "p99Ms": {
+        "median": 8.13,
+        "min": 5.13,
+        "max": 20.46,
+        "variancePct": 188.56
+      },
+      "errorRatePct": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "variancePct": 0
+      },
+      "cpuPct": {
+        "median": 13.58,
+        "min": 13.2,
+        "max": 13.69,
+        "variancePct": 3.61
+      },
+      "peakMemMb": 8.47,
+      "coldStartMedianMs": 962.99,
+      "mysqlThreadsMedian": 11,
+      "redisHitRatioMedianPct": null,
+      "imageSizeMb": 133.97,
+      "locFiles": 6,
+      "locLines": 1239
+    },
+    {
+      "scenario": "health",
+      "appId": "elysia-raw",
+      "track": "A",
+      "targetRate": 1694,
+      "runsCount": 3,
+      "rps": {
+        "median": 1621.53,
+        "min": 1615.89,
+        "max": 1626.74,
+        "variancePct": 0.67
+      },
+      "p50Ms": {
+        "median": 0.4,
+        "min": 0.38,
+        "max": 0.4,
+        "variancePct": 5
+      },
+      "p95Ms": {
+        "median": 7.54,
+        "min": 7.42,
+        "max": 7.69,
+        "variancePct": 3.58
+      },
+      "p99Ms": {
+        "median": 202.61,
+        "min": 188.97,
+        "max": 205.21,
+        "variancePct": 8.02
+      },
+      "errorRatePct": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "variancePct": 0
+      },
+      "cpuPct": {
+        "median": 16.1,
+        "min": 15.93,
+        "max": 16.58,
+        "variancePct": 4.04
+      },
+      "peakMemMb": 22.93,
+      "coldStartMedianMs": 1065.35,
+      "mysqlThreadsMedian": 1,
+      "redisHitRatioMedianPct": null,
+      "imageSizeMb": 412.82,
+      "locFiles": 4,
+      "locLines": 938
+    },
+    {
+      "scenario": "health",
+      "appId": "fastapi",
+      "track": "A",
+      "targetRate": 1694,
+      "runsCount": 3,
+      "rps": {
+        "median": 1693.99,
+        "min": 1693.97,
+        "max": 1693.99,
+        "variancePct": 0
+      },
+      "p50Ms": {
+        "median": 0.46,
+        "min": 0.46,
+        "max": 0.46,
+        "variancePct": 0
+      },
+      "p95Ms": {
+        "median": 0.86,
+        "min": 0.86,
+        "max": 0.86,
+        "variancePct": 0
+      },
+      "p99Ms": {
+        "median": 7.88,
+        "min": 7.21,
+        "max": 19.45,
+        "variancePct": 155.33
+      },
+      "errorRatePct": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "variancePct": 0
+      },
+      "cpuPct": {
+        "median": 66.72,
+        "min": 63.51,
+        "max": 68.87,
+        "variancePct": 8.03
+      },
+      "peakMemMb": 86.68,
+      "coldStartMedianMs": 2002.31,
+      "mysqlThreadsMedian": 1,
+      "redisHitRatioMedianPct": null,
+      "imageSizeMb": 299.65,
+      "locFiles": 5,
+      "locLines": 836
+    },
+    {
+      "scenario": "health",
+      "appId": "elysia-prod-warm",
+      "track": "B",
+      "targetRate": 1694,
+      "runsCount": 3,
+      "rps": {
+        "median": 1693.84,
+        "min": 1693.5,
+        "max": 1693.99,
+        "variancePct": 0.03
+      },
+      "p50Ms": {
+        "median": 0.34,
+        "min": 0.34,
+        "max": 0.46,
+        "variancePct": 35.29
+      },
+      "p95Ms": {
+        "median": 0.79,
+        "min": 0.78,
+        "max": 1.49,
+        "variancePct": 89.87
+      },
+      "p99Ms": {
+        "median": 13.57,
+        "min": 13.17,
+        "max": 18.89,
+        "variancePct": 42.15
+      },
+      "errorRatePct": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "variancePct": 0
+      },
+      "cpuPct": {
+        "median": 49.73,
+        "min": 48.59,
+        "max": 62.77,
+        "variancePct": 28.51
+      },
+      "peakMemMb": 93.51,
+      "coldStartMedianMs": 1374.98,
+      "mysqlThreadsMedian": 2,
+      "redisHitRatioMedianPct": 0,
+      "imageSizeMb": 413.61,
+      "locFiles": 71,
+      "locLines": 13547
+    },
+    {
+      "scenario": "read",
+      "appId": "rust-axum",
+      "track": "A",
+      "targetRate": 855,
+      "runsCount": 3,
+      "rps": {
+        "median": 854.98,
+        "min": 854.98,
+        "max": 855,
+        "variancePct": 0
+      },
+      "p50Ms": {
+        "median": 0.73,
+        "min": 0.72,
+        "max": 0.73,
+        "variancePct": 1.37
+      },
+      "p95Ms": {
+        "median": 0.99,
+        "min": 0.98,
+        "max": 0.99,
+        "variancePct": 1.01
+      },
+      "p99Ms": {
+        "median": 21.93,
+        "min": 20.15,
+        "max": 75.88,
+        "variancePct": 254.13
+      },
+      "errorRatePct": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "variancePct": 0
+      },
+      "cpuPct": {
+        "median": 36.62,
+        "min": 36.59,
+        "max": 37.09,
+        "variancePct": 1.37
+      },
+      "peakMemMb": 7.89,
+      "coldStartMedianMs": 962.99,
+      "mysqlThreadsMedian": 11,
+      "redisHitRatioMedianPct": null,
+      "imageSizeMb": 133.97,
+      "locFiles": 6,
+      "locLines": 1239
+    },
+    {
+      "scenario": "read",
+      "appId": "elysia-raw",
+      "track": "A",
+      "targetRate": 855,
+      "runsCount": 3,
+      "rps": {
+        "median": 855,
+        "min": 854.99,
+        "max": 855,
+        "variancePct": 0
+      },
+      "p50Ms": {
+        "median": 0.78,
+        "min": 0.78,
+        "max": 0.78,
+        "variancePct": 0
+      },
+      "p95Ms": {
+        "median": 1.08,
+        "min": 1.07,
+        "max": 1.08,
+        "variancePct": 0.93
+      },
+      "p99Ms": {
+        "median": 14.81,
+        "min": 8.83,
+        "max": 16.16,
+        "variancePct": 49.49
+      },
+      "errorRatePct": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "variancePct": 0
+      },
+      "cpuPct": {
+        "median": 34.42,
+        "min": 34.39,
+        "max": 35.34,
+        "variancePct": 2.76
+      },
+      "peakMemMb": 38,
+      "coldStartMedianMs": 1065.35,
+      "mysqlThreadsMedian": 11,
+      "redisHitRatioMedianPct": null,
+      "imageSizeMb": 412.82,
+      "locFiles": 4,
+      "locLines": 938
+    },
+    {
+      "scenario": "read",
+      "appId": "fastapi",
+      "track": "A",
+      "targetRate": 855,
+      "runsCount": 3,
+      "rps": {
+        "median": 335.33,
+        "min": 333.26,
+        "max": 336.32,
+        "variancePct": 0.91
+      },
+      "p50Ms": {
+        "median": 2147.78,
+        "min": 2094.86,
+        "max": 2249.79,
+        "variancePct": 7.21
+      },
+      "p95Ms": {
+        "median": 10735.65,
+        "min": 10432.75,
+        "max": 11084.66,
+        "variancePct": 6.07
+      },
+      "p99Ms": {
+        "median": 60001.16,
+        "min": 60000.88,
+        "max": 60001.16,
+        "variancePct": 0
+      },
+      "errorRatePct": {
+        "median": 0.04,
+        "min": 0.04,
+        "max": 0.05,
+        "variancePct": 25
+      },
+      "cpuPct": {
+        "median": 104.82,
+        "min": 104.13,
+        "max": 112.71,
+        "variancePct": 8.19
+      },
+      "peakMemMb": 158.6,
+      "coldStartMedianMs": 2002.31,
+      "mysqlThreadsMedian": 11,
+      "redisHitRatioMedianPct": null,
+      "imageSizeMb": 299.65,
+      "locFiles": 5,
+      "locLines": 836
+    },
+    {
+      "scenario": "read",
+      "appId": "elysia-prod-warm",
+      "track": "B",
+      "targetRate": 855,
+      "runsCount": 3,
+      "rps": {
+        "median": 854.99,
+        "min": 854.99,
+        "max": 855,
+        "variancePct": 0
+      },
+      "p50Ms": {
+        "median": 0.85,
+        "min": 0.85,
+        "max": 0.86,
+        "variancePct": 1.18
+      },
+      "p95Ms": {
+        "median": 2.18,
+        "min": 2.18,
+        "max": 2.19,
+        "variancePct": 0.46
+      },
+      "p99Ms": {
+        "median": 75.7,
+        "min": 74.72,
+        "max": 80.59,
+        "variancePct": 7.75
+      },
+      "errorRatePct": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "variancePct": 0
+      },
+      "cpuPct": {
+        "median": 66.32,
+        "min": 65.05,
+        "max": 67.12,
+        "variancePct": 3.12
+      },
+      "peakMemMb": 104.1,
+      "coldStartMedianMs": 1374.98,
+      "mysqlThreadsMedian": 11,
+      "redisHitRatioMedianPct": 50,
+      "imageSizeMb": 413.61,
+      "locFiles": 71,
+      "locLines": 13547
+    },
+    {
+      "scenario": "read",
+      "appId": "elysia-prod-cold",
+      "track": "B",
+      "targetRate": 855,
+      "runsCount": 3,
+      "rps": {
+        "median": 854.99,
+        "min": 854.13,
+        "max": 854.99,
+        "variancePct": 0.1
+      },
+      "p50Ms": {
+        "median": 0.86,
+        "min": 0.86,
+        "max": 0.87,
+        "variancePct": 1.16
+      },
+      "p95Ms": {
+        "median": 2.2,
+        "min": 2.19,
+        "max": 2.64,
+        "variancePct": 20.45
+      },
+      "p99Ms": {
+        "median": 74.09,
+        "min": 71.44,
+        "max": 391.76,
+        "variancePct": 432.34
+      },
+      "errorRatePct": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "variancePct": 0
+      },
+      "cpuPct": {
+        "median": 67.54,
+        "min": 66.62,
+        "max": 69.45,
+        "variancePct": 4.19
+      },
+      "peakMemMb": 123.1,
+      "coldStartMedianMs": 1361.84,
+      "mysqlThreadsMedian": 11,
+      "redisHitRatioMedianPct": 49.99,
+      "imageSizeMb": 413.61,
+      "locFiles": 71,
+      "locLines": 13547
+    },
+    {
+      "scenario": "write",
+      "appId": "rust-axum",
+      "track": "A",
+      "targetRate": 200,
+      "runsCount": 3,
+      "rps": {
+        "median": 200,
+        "min": 200,
+        "max": 200,
+        "variancePct": 0
+      },
+      "p50Ms": {
+        "median": 4.44,
+        "min": 4.42,
+        "max": 4.59,
+        "variancePct": 3.83
+      },
+      "p95Ms": {
+        "median": 7.36,
+        "min": 7.33,
+        "max": 7.58,
+        "variancePct": 3.4
+      },
+      "p99Ms": {
+        "median": 62.68,
+        "min": 58.66,
+        "max": 67.01,
+        "variancePct": 13.32
+      },
+      "errorRatePct": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "variancePct": 0
+      },
+      "cpuPct": {
+        "median": 19.84,
+        "min": 19.69,
+        "max": 20.2,
+        "variancePct": 2.57
+      },
+      "peakMemMb": 9.67,
+      "coldStartMedianMs": 962.99,
+      "mysqlThreadsMedian": 11,
+      "redisHitRatioMedianPct": null,
+      "imageSizeMb": 133.97,
+      "locFiles": 6,
+      "locLines": 1239
+    },
+    {
+      "scenario": "write",
+      "appId": "elysia-raw",
+      "track": "A",
+      "targetRate": 200,
+      "runsCount": 3,
+      "rps": {
+        "median": 200,
+        "min": 200,
+        "max": 200,
+        "variancePct": 0
+      },
+      "p50Ms": {
+        "median": 4.12,
+        "min": 4.11,
+        "max": 4.16,
+        "variancePct": 1.21
+      },
+      "p95Ms": {
+        "median": 5.77,
+        "min": 5.73,
+        "max": 5.85,
+        "variancePct": 2.08
+      },
+      "p99Ms": {
+        "median": 61.4,
+        "min": 59.49,
+        "max": 65.88,
+        "variancePct": 10.41
+      },
+      "errorRatePct": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "variancePct": 0
+      },
+      "cpuPct": {
+        "median": 22,
+        "min": 21.85,
+        "max": 22.88,
+        "variancePct": 4.68
+      },
+      "peakMemMb": 39.15,
+      "coldStartMedianMs": 1065.35,
+      "mysqlThreadsMedian": 11,
+      "redisHitRatioMedianPct": null,
+      "imageSizeMb": 412.82,
+      "locFiles": 4,
+      "locLines": 938
+    },
+    {
+      "scenario": "write",
+      "appId": "fastapi",
+      "track": "A",
+      "targetRate": 200,
+      "runsCount": 3,
+      "rps": {
+        "median": 179.73,
+        "min": 179.29,
+        "max": 179.85,
+        "variancePct": 0.31
+      },
+      "p50Ms": {
+        "median": 1518.85,
+        "min": 1471.15,
+        "max": 1578.1,
+        "variancePct": 7.04
+      },
+      "p95Ms": {
+        "median": 5619.16,
+        "min": 5607.81,
+        "max": 5767.42,
+        "variancePct": 2.84
+      },
+      "p99Ms": {
+        "median": 14683.99,
+        "min": 14113.17,
+        "max": 18375.96,
+        "variancePct": 29.03
+      },
+      "errorRatePct": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "variancePct": 0
+      },
+      "cpuPct": {
+        "median": 123.52,
+        "min": 123.26,
+        "max": 123.54,
+        "variancePct": 0.23
+      },
+      "peakMemMb": 132,
+      "coldStartMedianMs": 2002.31,
+      "mysqlThreadsMedian": 11,
+      "redisHitRatioMedianPct": null,
+      "imageSizeMb": 299.65,
+      "locFiles": 5,
+      "locLines": 836
+    },
+    {
+      "scenario": "write",
+      "appId": "elysia-prod-warm",
+      "track": "B",
+      "targetRate": 200,
+      "runsCount": 3,
+      "rps": {
+        "median": 199.98,
+        "min": 199.98,
+        "max": 199.98,
+        "variancePct": 0
+      },
+      "p50Ms": {
+        "median": 10.67,
+        "min": 10.66,
+        "max": 11.03,
+        "variancePct": 3.47
+      },
+      "p95Ms": {
+        "median": 23.7,
+        "min": 22.84,
+        "max": 27.42,
+        "variancePct": 19.32
+      },
+      "p99Ms": {
+        "median": 112.67,
+        "min": 111.06,
+        "max": 121.16,
+        "variancePct": 8.96
+      },
+      "errorRatePct": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "variancePct": 0
+      },
+      "cpuPct": {
+        "median": 72.22,
+        "min": 71.46,
+        "max": 76.34,
+        "variancePct": 6.76
+      },
+      "peakMemMb": 126.9,
+      "coldStartMedianMs": 1374.98,
+      "mysqlThreadsMedian": 11,
+      "redisHitRatioMedianPct": 50,
+      "imageSizeMb": 413.61,
+      "locFiles": 71,
+      "locLines": 13547
+    },
+    {
+      "scenario": "hot",
+      "appId": "rust-axum",
+      "track": "A",
+      "targetRate": 200,
+      "runsCount": 3,
+      "rps": {
+        "median": 200,
+        "min": 200,
+        "max": 200,
+        "variancePct": 0
+      },
+      "p50Ms": {
+        "median": 4.46,
+        "min": 4.46,
+        "max": 4.47,
+        "variancePct": 0.22
+      },
+      "p95Ms": {
+        "median": 8.8,
+        "min": 8.78,
+        "max": 9.06,
+        "variancePct": 3.18
+      },
+      "p99Ms": {
+        "median": 60.6,
+        "min": 59.94,
+        "max": 64.13,
+        "variancePct": 6.91
+      },
+      "errorRatePct": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "variancePct": 0
+      },
+      "cpuPct": {
+        "median": 20.12,
+        "min": 19.86,
+        "max": 20.93,
+        "variancePct": 5.32
+      },
+      "peakMemMb": 10.71,
+      "coldStartMedianMs": 962.99,
+      "mysqlThreadsMedian": 11,
+      "redisHitRatioMedianPct": null,
+      "imageSizeMb": 133.97,
+      "locFiles": 6,
+      "locLines": 1239
+    },
+    {
+      "scenario": "hot",
+      "appId": "elysia-raw",
+      "track": "A",
+      "targetRate": 200,
+      "runsCount": 3,
+      "rps": {
+        "median": 200,
+        "min": 200,
+        "max": 200,
+        "variancePct": 0
+      },
+      "p50Ms": {
+        "median": 4.12,
+        "min": 4.12,
+        "max": 4.14,
+        "variancePct": 0.49
+      },
+      "p95Ms": {
+        "median": 8.66,
+        "min": 8.02,
+        "max": 8.83,
+        "variancePct": 9.35
+      },
+      "p99Ms": {
+        "median": 61.9,
+        "min": 59.63,
+        "max": 66.01,
+        "variancePct": 10.31
+      },
+      "errorRatePct": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "variancePct": 0
+      },
+      "cpuPct": {
+        "median": 22.31,
+        "min": 21.09,
+        "max": 22.97,
+        "variancePct": 8.43
+      },
+      "peakMemMb": 39.61,
+      "coldStartMedianMs": 1065.35,
+      "mysqlThreadsMedian": 11,
+      "redisHitRatioMedianPct": null,
+      "imageSizeMb": 412.82,
+      "locFiles": 4,
+      "locLines": 938
+    },
+    {
+      "scenario": "hot",
+      "appId": "fastapi",
+      "track": "A",
+      "targetRate": 200,
+      "runsCount": 3,
+      "rps": {
+        "median": 99.29,
+        "min": 97.33,
+        "max": 101.09,
+        "variancePct": 3.79
+      },
+      "p50Ms": {
+        "median": 7330.38,
+        "min": 7251.85,
+        "max": 7417.4,
+        "variancePct": 2.26
+      },
+      "p95Ms": {
+        "median": 9016.09,
+        "min": 7902.13,
+        "max": 9599.34,
+        "variancePct": 18.82
+      },
+      "p99Ms": {
+        "median": 60001.07,
+        "min": 60000.98,
+        "max": 60001.27,
+        "variancePct": 0
+      },
+      "errorRatePct": {
+        "median": 0.07,
+        "min": 0.07,
+        "max": 0.07,
+        "variancePct": 0
+      },
+      "cpuPct": {
+        "median": 68.91,
+        "min": 68.23,
+        "max": 75.85,
+        "variancePct": 11.06
+      },
+      "peakMemMb": 172.8,
+      "coldStartMedianMs": 2002.31,
+      "mysqlThreadsMedian": 11,
+      "redisHitRatioMedianPct": null,
+      "imageSizeMb": 299.65,
+      "locFiles": 5,
+      "locLines": 836
+    },
+    {
+      "scenario": "hot",
+      "appId": "elysia-prod-warm",
+      "track": "B",
+      "targetRate": 200,
+      "runsCount": 3,
+      "rps": {
+        "median": 168.88,
+        "min": 168.66,
+        "max": 169.42,
+        "variancePct": 0.45
+      },
+      "p50Ms": {
+        "median": 3829.52,
+        "min": 3812.21,
+        "max": 3858.3,
+        "variancePct": 1.2
+      },
+      "p95Ms": {
+        "median": 5910.59,
+        "min": 5875.01,
+        "max": 5944.39,
+        "variancePct": 1.17
+      },
+      "p99Ms": {
+        "median": 6027.85,
+        "min": 6015.08,
+        "max": 6072.58,
+        "variancePct": 0.95
+      },
+      "errorRatePct": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "variancePct": 0
+      },
+      "cpuPct": {
+        "median": 77.62,
+        "min": 74.74,
+        "max": 77.72,
+        "variancePct": 3.84
+      },
+      "peakMemMb": 155.7,
+      "coldStartMedianMs": 1374.98,
+      "mysqlThreadsMedian": 11,
+      "redisHitRatioMedianPct": 50,
+      "imageSizeMb": 413.61,
+      "locFiles": 71,
+      "locLines": 13547
+    }
+  ]
+}
