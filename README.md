@@ -27,24 +27,7 @@ The core production platform (`M0`–`M5`) is **implemented, tested against real
 ---
 
 ## Architecture
-
-```mermaid
-flowchart LR
-  Client["Client / Storefront"] --> Edge["Caddy Reverse Proxy\n(TLS + blocks public /metrics)"]
-  Edge --> API["API Server\n(Bun + ElysiaJS)"]
-
-  API -->|"Drizzle ORM\n(FOR UPDATE locks)"| MySQL["MySQL 8.4\n(13 tables + transactional outbox)"]
-  API -->|"Rate limit + cache-aside\n(O(1) versioned keys)"| Redis["Redis 7"]
-  API -->|"Presigned PUT + verify"| MinIO["MinIO (S3-compatible)"]
-  API -->|"Checkout session + webhooks"| Stripe["Stripe / Mock Gateway"]
-
-  MySQL -->|"SELECT ... FOR UPDATE\nSKIP LOCKED"| Worker["BullMQ Worker\n(start:worker)"]
-  Redis <-->|"email & maintenance queues"| Worker
-  Worker -->|"Nodemailer SMTP"| Mail["SMTP / Mailpit (local)"]
-
-  Prom["Prometheus"] -->|"GET /metrics (15s)"| API
-  Grafana["Grafana\n(API Overview Dashboard)"] --> Prom
-```
+![Architecture-Visualize](docs/assets/ecommerce-arct-light.png)
 
 ### Key Engineering Capabilities (Live on `main`)
 - **Authentication & Security:** Argon2id password hashing, JWT access tokens + rotating SHA-256 refresh token families (`replaced_by_id` reuse detection revokes compromised sessions), customer/admin RBAC, CORS allowlist, security headers (`nosniff`, `DENY`), tiered Redis Lua rate limiter, and Pino log redaction.
