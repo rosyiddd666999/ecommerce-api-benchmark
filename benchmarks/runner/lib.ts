@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { extname, join } from "node:path";
 
 export interface K6RunMetrics {
@@ -185,15 +185,14 @@ export function countSourceLoc(dirPath: string): {
   let nonEmptyLines = 0;
 
   function walk(current: string) {
-    for (const entry of readdirSync(current)) {
-      if (IGNORED_DIRS.has(entry)) {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      if (IGNORED_DIRS.has(entry.name)) {
         continue;
       }
-      const fullPath = join(current, entry);
-      const st = statSync(fullPath);
-      if (st.isDirectory()) {
+      const fullPath = join(current, entry.name);
+      if (entry.isDirectory()) {
         walk(fullPath);
-      } else if (SOURCE_EXTENSIONS.has(extname(entry))) {
+      } else if (entry.isFile() && SOURCE_EXTENSIONS.has(extname(entry.name))) {
         files += 1;
         const lines = readFileSync(fullPath, "utf-8").split("\n");
         for (const line of lines) {

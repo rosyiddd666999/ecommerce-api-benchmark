@@ -415,27 +415,19 @@ async function runK6WithStats(params: {
   });
 
   const samples: DockerStatsSample[] = [];
-  let running = true;
-  const pollLoop = (async () => {
-    while (running) {
-      await Bun.sleep(5000);
-      if (!running) {
-        break;
+  const pollTimer = setInterval(() => {
+    try {
+      const sample = sampleDockerStats(params.containerId);
+      if (sample) {
+        samples.push(sample);
       }
-      try {
-        const sample = sampleDockerStats(params.containerId);
-        if (sample) {
-          samples.push(sample);
-        }
-      } catch {
-        // Ignore transient docker stats read error.
-      }
+    } catch {
+      // Ignore transient docker stats read error.
     }
-  })();
+  }, 5000);
 
   const exitCode = await proc.exited;
-  running = false;
-  await pollLoop;
+  clearInterval(pollTimer);
 
   const mysqlThreads = getMysqlThreadsConnected();
   const stdout = await new Response(proc.stdout).text();
