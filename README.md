@@ -10,7 +10,7 @@ Production-grade **e-commerce REST API & background worker** built with **Bun, E
 
 ## Project Status
 
-The core production platform (`M0`–`M5`) is **implemented, tested against real MySQL/Redis/MinIO services, and merged on `main`**.
+The core platform (`M0`–`M7`) is **implemented, verified against real MySQL/Redis/MinIO services, benchmarked across runtimes, and merged on `main`**.
 
 | Milestone | Scope | Status |
 | --- | --- | --- |
@@ -22,12 +22,19 @@ The core production platform (`M0`–`M5`) is **implemented, tested against real
 | **M5 — Async & Observability** | BullMQ `email` & `maintenance` queues, `FOR UPDATE SKIP LOCKED` outbox relay, Nodemailer emails, cron order expiry & pruning, Prometheus `/metrics`, Grafana dashboard, `SIGTERM` graceful shutdown | Completed |
 | **M6 — Tests & CI** | Service-layer 80% LCOV coverage gate, OpenAPI/benchmark contract suite, randomized flaky audit | Completed |
 | **M7 — Benchmark** | Raw comparators (`ElysiaJS`, `FastAPI`, `Axum`), Track A & Track B k6 workloads, CSV/JSON/SVG artifacts | Completed |
-| **M8 — Docs & Deploy** | Production VPS setup (`Caddy` + Compose + GHCR + rollback scripts) and release notes | Planned |
+| **M8 — Docs & Deploy** | Production VPS setup (`Caddy` + Compose + GHCR + rollback scripts) and `v1.0.0` release | In Progress |
 
 ---
 
 ## Architecture
-![Architecture-Visualize](docs/assets/ecommerce-arct-light.png)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/ecommerce-arct-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/ecommerce-arct-light.png">
+  <img alt="E-Commerce API & Observability Architecture" src="docs/assets/ecommerce-arct-light.png">
+</picture>
+
+> Vector source: [`docs/assets/ecommerce-arct.svg`](docs/assets/ecommerce-arct.svg)
 
 ### Key Engineering Capabilities (Live on `main`)
 - **Authentication & Security:** Argon2id password hashing, JWT access tokens + rotating SHA-256 refresh token families (`replaced_by_id` reuse detection revokes compromised sessions), customer/admin RBAC, CORS allowlist, security headers (`nosniff`, `DENY`), tiered Redis Lua rate limiter, and Pino log redaction.
