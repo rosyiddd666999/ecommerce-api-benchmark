@@ -177,6 +177,7 @@ jobs:
           scp infra/Caddyfile "$VPS_USER@$VPS_HOST:/opt/niche-ecommerce/infra/Caddyfile"
           scp infra/scripts/deploy.sh "$VPS_USER@$VPS_HOST:/opt/niche-ecommerce/infra/scripts/deploy.sh"
           scp infra/scripts/backup.sh "$VPS_USER@$VPS_HOST:/opt/niche-ecommerce/infra/scripts/backup.sh"
+          scp infra/scripts/restore.sh "$VPS_USER@$VPS_HOST:/opt/niche-ecommerce/infra/scripts/restore.sh"
           scp infra/prometheus/prometheus.yml "$VPS_USER@$VPS_HOST:/opt/niche-ecommerce/infra/prometheus/prometheus.yml"
           scp infra/grafana/provisioning/datasources/prometheus.yml \
             "$VPS_USER@$VPS_HOST:/opt/niche-ecommerce/infra/grafana/provisioning/datasources/prometheus.yml"
@@ -184,7 +185,7 @@ jobs:
             "$VPS_USER@$VPS_HOST:/opt/niche-ecommerce/infra/grafana/provisioning/dashboards/dashboards.yml"
           scp infra/grafana/provisioning/dashboards/api-overview.json \
             "$VPS_USER@$VPS_HOST:/opt/niche-ecommerce/infra/grafana/provisioning/dashboards/api-overview.json"
-          ssh "$VPS_USER@$VPS_HOST" "chmod +x /opt/niche-ecommerce/infra/scripts/deploy.sh /opt/niche-ecommerce/infra/scripts/backup.sh"
+          ssh "$VPS_USER@$VPS_HOST" "chmod +x /opt/niche-ecommerce/infra/scripts/deploy.sh /opt/niche-ecommerce/infra/scripts/backup.sh /opt/niche-ecommerce/infra/scripts/restore.sh"
       - name: Deploy
         shell: bash
         env:
