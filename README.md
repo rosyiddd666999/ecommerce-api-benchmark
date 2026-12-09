@@ -313,6 +313,7 @@ Full operational documentation lives under [`docs/`](docs/README.md):
 | [`docs/09-BENCHMARK.md`](docs/09-BENCHMARK.md) | Track A / Track B multi-runtime benchmark protocol |
 | [`docs/10-RUNBOOK.md`](docs/10-RUNBOOK.md) | VPS provisioning, backups, restore, incident playbooks |
 | [`docs/11-DECISIONS.md`](docs/11-DECISIONS.md) | Architecture Decision Records (`docs/adr/`) |
+| [`docs/12-ARTICLE.md`](docs/12-ARTICLE.md) | Indonesian engineering article: architecture & M7 benchmark findings |
 
 ## Contributing & Security
 
