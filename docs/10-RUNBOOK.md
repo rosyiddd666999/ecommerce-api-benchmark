@@ -8,13 +8,13 @@ open an issue or ask for review first.
 
 | Item | Value |
 |---|---|
-| Host | Single VPS, 4 vCPU / 8 GB / 80 GB |
+| Host | Ubuntu 24.x (`amd64`) VPS (minimum 4 vCPU / 8 GB / 80 GB recommended) |
 | OS | Ubuntu 24.04 LTS |
-| App directory | `/opt/niche-ecommerce` |
+| App directory | `/opt/niche-ecommerce` (or symlinked from a user path via `DATA_SYMLINK_SOURCE`, e.g. `~/rosyid/niche-ecommerce`) |
 | Compose file | `/opt/niche-ecommerce/infra/docker-compose.prod.yml` |
 | Environment file | `/opt/niche-ecommerce/.env.production` |
-| Domain | `DOMAIN` environment variable in GitHub Environment `production` |
-| Object domain | `S3_DOMAIN` (recommended `storage.<DOMAIN>`); same A/AAAA record |
+| Domain | `DOMAIN` environment variable in GitHub Environment `production` (e.g. `ecommerce-test-api.brancline.web.id`) |
+| Object domain | `S3_DOMAIN` (e.g. `ecommerce-test-storage.brancline.web.id` or `storage.<DOMAIN>`); same A/AAAA record |
 | TLS | Caddy, automatic Let's Encrypt |
 | Database | MySQL 8.4 container, named volume |
 | Cache/queue | Redis 7.4 container |
@@ -134,7 +134,7 @@ Rules:
   MinIO console port.
 - `S3_DOMAIN` is required and needs its own DNS A/AAAA record pointing at the
   same server; `storage.<DOMAIN>` is the recommended value.
-- Generate secrets with `openssl rand -base64 48`.
+- Generate URL-safe random secrets cleanly with `openssl rand -hex 24` (or `openssl rand -hex 32` for `JWT_*`), because `+`, `/`, or `=` inside connection URLs can break DSN parsing unless percent-encoded.
 - Rotate `JWT_*` secrets by deploying a version that accepts old and new keys,
   then remove the old key. Plan for all sessions to be invalidated if rotation is
   urgent.
@@ -144,6 +144,29 @@ Rules:
   restarting the API.
 
 ## 3. First-time server setup
+
+### Automated bootstrap (recommended)
+
+On a fresh Ubuntu 24.x (`amd64`) host, run `infra/scripts/bootstrap-vps.sh` as `root`
+(or via `sudo`). It idempotently installs Docker Engine, Docker Compose plugin,
+`ufw`, `fail2ban`, and `unattended-upgrades`, creates the `deploy` user, configures
+firewall rules (`OpenSSH`, `80/tcp`, `443/tcp`), optionally symlinks
+`DATA_SYMLINK_SOURCE` -> `/opt/niche-ecommerce`, and generates `.env.production`
+with `chmod 600` without echoing secrets to stdout:
+
+```bash
+sudo DOMAIN=ecommerce-test-api.brancline.web.id \
+  S3_DOMAIN=ecommerce-test-storage.brancline.web.id \
+  DATA_SYMLINK_SOURCE=/home/ubuntu/rosyid/niche-ecommerce \
+  PAYMENT_PROVIDER=mock \
+  DEPLOY_SSH_PUBKEY="ssh-ed25519 AAAAC3... deploy-ci" \
+  ./infra/scripts/bootstrap-vps.sh
+```
+
+Set `FORCE_ENV=true` only when you intentionally want to regenerate all runtime
+credentials inside `/opt/niche-ecommerce/.env.production`.
+
+### Manual equivalent steps
 
 Run as a sudo user, not as root for daily work.
 
@@ -222,8 +245,10 @@ M8, `deploy.yml` builds and pushes the image to GHCR and skips the SSH step).
 The workflow:
 
 1. Downloads the immutable image `ghcr.io/<owner>/<repo>/api-elysia:sha-<short>`.
-2. Copies the Compose file, Caddyfile, deploy script, and backup script to the
-   server.
+2. Copies the Compose file, Caddyfile, `deploy.sh`, `backup.sh`, and `restore.sh`
+   to `/opt/niche-ecommerce/infra/`.
+   Note that `.github/workflows/deploy.yml` executes the remote deploy only when
+   repository/environment variable `DEPLOY_ENABLED=true`.
 3. Runs `infra/scripts/deploy.sh` with `IMAGE_TAG`, `API_IMAGE_BASE`, and
    `DOMAIN`.
 4. The script:
@@ -310,49 +335,55 @@ Never use `docker compose down -v` on production. It deletes volumes.
 Add a host cron job as `deploy`:
 
 ```cron
-15 2 * * * /opt/niche-ecommerce/infra/scripts/backup.sh >> /opt/niche-ecommerce/backups/backup.log 2>&1
+15 2 * * * BACKUP_MINIO=true /opt/niche-ecommerce/infra/scripts/backup.sh >> /opt/niche-ecommerce/backups/backup.log 2>&1
 ```
 
-`BACKUP_REMOTE` and `BACKUP_RETENTION_DAYS` are shell environment variables; they
-are not read from `.env.production`. Set them in the cron line if needed.
+`BACKUP_REMOTE`, `BACKUP_MINIO`, and `BACKUP_RETENTION_DAYS` are shell environment
+variables; they are not read from `.env.production`. Set them in the cron line if
+needed.
 
 `backup.sh` must:
 
 - Run `mysqldump --single-transaction --quick --routines --triggers`.
-- Compress with `gzip`.
-- Name with UTC timestamp and git SHA.
-- Keep 7 daily backups.
-- Copy off-host if configured.
-- Fail loudly if the dump is empty.
+- Compress with `gzip` and validate integrity (`gzip -t`).
+- Optionally mirror and archive the MinIO bucket when `BACKUP_MINIO=true`
+  (`tar -tzf` verified).
+- Name archives with UTC timestamp and git SHA (`chmod 600`).
+- Keep 7 daily backups (configurable via `BACKUP_RETENTION_DAYS`).
+- Copy off-host via `rclone` if `BACKUP_REMOTE` is configured.
+- Fail loudly if the dump is empty or corrupt.
 
-Manual backup:
+Manual backup (MySQL + MinIO):
 
 ```bash
 cd /opt/niche-ecommerce
-docker compose --project-name niche-ecommerce --env-file .env.production \
-  -f infra/docker-compose.prod.yml exec -T mysql sh -c \
-  'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump -uroot --single-transaction --quick --routines --triggers "$MYSQL_DATABASE"' \
-  | gzip > "backups/manual-$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
+BACKUP_MINIO=true IMAGE_TAG="$(cat .last-good-image 2>/dev/null || echo manual)" \
+  ./infra/scripts/backup.sh
 ```
 
 ### Restore drill
 
-Run quarterly on a staging host, never on production without approval.
+Run after provisioning and quarterly on staging/non-serving hosts (never on live
+serving traffic without approval). Use `infra/scripts/restore.sh` to validate
+archives (`gzip -t` / `tar -tzf`), restore MySQL, verify `TABLE_COUNT >= 1`, and
+optionally mirror the MinIO bucket archive back into object storage:
 
 ```bash
-gunzip -c backups/<file>.sql.gz | \
-  docker compose --project-name niche-ecommerce --env-file .env.production \
-  -f infra/docker-compose.prod.yml exec -T mysql sh -c \
-  'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot "$MYSQL_DATABASE"'
+cd /opt/niche-ecommerce
+./infra/scripts/restore.sh \
+  backups/<timestamp>-<tag>.sql.gz \
+  backups/<timestamp>-<tag>-minio.tar.gz
 ```
 
-After restore:
+For unattended verification drills, pass `--yes` (`./infra/scripts/restore.sh --yes ...`).
+Override `COMPOSE_PROJECT_NAME`, `COMPOSE_FILE`, `ENV_FILE`, or `BACKUP_DIR` when
+rehearsing against an isolated Compose project. After restore on a live host:
 
 ```bash
 curl -fsS https://$DOMAIN/ready
 ```
 
-Record the drill result in an issue.
+Record every restore drill outcome in an issue.
 
 ## 7. Database operations
 

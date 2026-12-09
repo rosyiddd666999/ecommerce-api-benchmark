@@ -33,6 +33,7 @@ or a new ADR before changing the implementation.
 | 9 | [`09-BENCHMARK.md`](./09-BENCHMARK.md) | Fair benchmark protocol, dataset, k6, metrics, artifacts |
 | 10 | [`10-RUNBOOK.md`](./10-RUNBOOK.md) | VPS setup, deploy, backup, restore, incident response |
 | 11 | [`11-DECISIONS.md`](./11-DECISIONS.md) | Locked decisions, assumptions, ADR index, change control |
+| 12 | [`12-ARTICLE.md`](./12-ARTICLE.md) | Engineering article (Bahasa Indonesia): architecture, M7 benchmark results & limits |
 
 Architecture Decision Records live in [`adr/`](./adr/).
 
