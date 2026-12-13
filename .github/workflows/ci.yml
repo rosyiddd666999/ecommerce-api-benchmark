@@ -330,12 +330,12 @@ jobs:
         with:
           bun-version-file: .bun-version
       - name: Download unit coverage
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: unit-coverage
           path: apps/api-elysia/coverage/unit
       - name: Download integration coverage
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: integration-coverage
           path: apps/api-elysia/coverage/integration
