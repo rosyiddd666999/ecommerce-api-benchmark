@@ -11,7 +11,7 @@ chrono = { version = "0.4.40", default-features = false, features = ["clock", "s
 hex = "0.4.3"
 serde = { version = "1.0.219", features = ["derive"] }
 serde_json = "1.0.140"
-sha2 = "0.10.8"
+sha2 = "0.11.3"
 sqlx = { version = "0.8.3", default-features = false, features = ["runtime-tokio", "tls-rustls", "mysql", "chrono", "json", "derive"] }
 tokio = { version = "1.44.1", features = ["macros", "rt-multi-thread", "signal"] }
 uuid = { version = "1.16.0", features = ["v4"] }
