@@ -22,16 +22,16 @@
   "dependencies": {
     "@elysiajs/cors": "^1.4.3",
     "@elysiajs/openapi": "^1.4.17",
-    "bullmq": "^6.7.12",
+    "bullmq": "^6.7.15",
     "drizzle-orm": "^0.45.4",
     "elysia": "^1.4.32",
-    "ioredis": "^6.1.1",
-    "jose": "^6.3.0",
-    "mysql2": "^3.26.1",
-    "nodemailer": "^10.6.4",
+    "ioredis": "^6.2.0",
+    "jose": "^6.3.1",
+    "mysql2": "^3.27.0",
+    "nodemailer": "^10.6.7",
     "pino": "^10.4.0",
     "prom-client": "^15.1.3",
-    "stripe": "^23.2.0"
+    "stripe": "^23.3.0"
   },
   "devDependencies": {
     "@elysiajs/eden": "^1.4.9",
