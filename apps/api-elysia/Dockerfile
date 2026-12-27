@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM oven/bun:1.4.5-slim AS deps
+FROM oven/bun:1.5.0-slim AS deps
 WORKDIR /app
 
 COPY package.json bun.lock ./
@@ -10,7 +10,7 @@ COPY benchmarks/api-elysia-raw/package.json ./benchmarks/api-elysia-raw/package.
 
 RUN bun install --frozen-lockfile --production
 
-FROM oven/bun:1.4.5-slim AS runtime
+FROM oven/bun:1.5.0-slim AS runtime
 WORKDIR /app
 
 ENV NODE_ENV=production
